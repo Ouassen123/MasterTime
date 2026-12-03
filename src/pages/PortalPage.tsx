@@ -426,8 +426,29 @@ export function PortalPage(): React.JSX.Element {
     },
     {
       title: '',
-      width: 200,
+      width: 320,
       render: (_, r) => (
+        <Space>
+        <Button
+          size="small"
+          onClick={async () => {
+            const res = await api().webportal.resetPasswordDefault(r.id);
+            if (!res.ok) return void message.error(errorMessage(res));
+            Modal.info({
+              title: r.professor_name,
+              content: (
+                <div>
+                  <div>{t('portal.defaultCodeHint')}</div>
+                  <Typography.Title level={3} copyable style={{ direction: 'ltr' }}>
+                    {res.data.password}
+                  </Typography.Title>
+                </div>
+              ),
+            });
+          }}
+        >
+          {t('portal.defaultCode')}
+        </Button>
         <Button
           size="small"
           onClick={() => {
@@ -452,9 +473,50 @@ export function PortalPage(): React.JSX.Element {
         >
           {t('portal.resetPwd')}
         </Button>
+        </Space>
       ),
     },
   ];
+
+  /** Crée les comptes manquants avec un code provisoire (affiché une fois). */
+  const bulkCreate = async (): Promise<void> => {
+    const res = await api().webportal.bulkAccounts();
+    if (!res.ok) return void message.error(errorMessage(res));
+    void loadAccounts();
+    if (res.data.length === 0) return void message.info(t('portal.bulkNone'));
+    const csv =
+      'professeur;identifiant;code provisoire\n' +
+      res.data.map((a) => `${a.professor_name};${a.login};${a.password}`).join('\n');
+    Modal.info({
+      title: t('portal.bulkDone', { count: res.data.length }),
+      width: 640,
+      content: (
+        <div>
+          <div style={{ marginBottom: 8 }}>{t('portal.bulkHint')}</div>
+          <Button
+            style={{ marginBottom: 8 }}
+            onClick={() => {
+              void navigator.clipboard.writeText(csv);
+              void message.success(t('portal.bulkCopied'));
+            }}
+          >
+            {t('portal.bulkCopy')}
+          </Button>
+          <Table
+            size="small"
+            rowKey="login"
+            pagination={{ pageSize: 8 }}
+            dataSource={res.data}
+            columns={[
+              { title: t('portal.colProf'), dataIndex: 'professor_name' },
+              { title: t('portal.colLogin'), dataIndex: 'login' },
+              { title: t('portal.defaultCode'), dataIndex: 'password' },
+            ]}
+          />
+        </div>
+      ),
+    });
+  };
 
   /** Modal création / modification d'un avis bilingue. */
   const announcementModal = (r?: PortalAnnouncementRow) => {
@@ -703,6 +765,12 @@ export function PortalPage(): React.JSX.Element {
             label: t('portal.tabAccounts'),
             children: (
               <>
+                <Button
+                  style={{ marginBottom: 10, marginRight: 8 }}
+                  onClick={() => void bulkCreate()}
+                >
+                  {t('portal.bulkCreate')}
+                </Button>
                 <Button
                   type="primary"
                   style={{ marginBottom: 10 }}

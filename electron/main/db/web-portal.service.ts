@@ -102,12 +102,75 @@ export function createPortalAccount(
   try {
     db.prepare(
       `INSERT INTO web_professor_account
-         (professor_id, login, password_hash) VALUES (?, ?, ?)`,
+         (professor_id, login, password_hash, must_change_password)
+       VALUES (?, ?, ?, 1)`,
     ).run(professorId, cleanLogin, hashPassword(password));
     return apiOk(null);
   } catch {
     return apiErr('Ce professeur a déjà un compte ou cet identifiant est pris.');
   }
+}
+
+/** Code provisoire lisible (sans 0/O/1/l/I), ex. « K7M2-QX9P ». */
+function defaultPassword(): string {
+  const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const pick = (n: number): string =>
+    Array.from(crypto.randomBytes(n), (b) => alphabet[b % alphabet.length]).join('');
+  return `${pick(4)}-${pick(4)}`;
+}
+
+/**
+ * Crée un compte pour chaque professeur actif qui n'en a pas : identifiant
+ * `prof<id>`, code provisoire aléatoire à changer à la 1ʳᵉ connexion.
+ * Les codes ne sont retournés qu'ici (seul le hash est stocké).
+ */
+export function createAccountsForAllProfessors(
+  db: DatabaseSync,
+): ApiResult<{ professor_name: string; login: string; password: string }[]> {
+  const profs = db
+    .prepare(
+      `SELECT p.id, p.full_name FROM professor p
+       WHERE NOT EXISTS (SELECT 1 FROM web_professor_account a WHERE a.professor_id = p.id)
+         AND EXISTS (SELECT 1 FROM master_module mm WHERE mm.professor_id = p.id)
+       ORDER BY p.full_name`,
+    )
+    .all() as unknown as { id: number; full_name: string }[];
+  const out: { professor_name: string; login: string; password: string }[] = [];
+  const ins = db.prepare(
+    `INSERT INTO web_professor_account
+       (professor_id, login, password_hash, must_change_password)
+     VALUES (?, ?, ?, 1)`,
+  );
+  db.exec('BEGIN');
+  try {
+    for (const p of profs) {
+      const login = `prof${p.id}`;
+      const password = defaultPassword();
+      ins.run(p.id, login, hashPassword(password));
+      out.push({ professor_name: p.full_name, login, password });
+    }
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    return apiErr(`Création impossible : ${(e as Error).message}`);
+  }
+  return apiOk(out);
+}
+
+/** Réinitialise le mot de passe avec un nouveau code provisoire. */
+export function resetPortalPasswordToDefault(
+  db: DatabaseSync,
+  accountId: number,
+): ApiResult<{ password: string }> {
+  const password = defaultPassword();
+  const res = db
+    .prepare(
+      `UPDATE web_professor_account
+       SET password_hash = ?, must_change_password = 1,
+           updated_at = datetime('now') WHERE id = ?`,
+    )
+    .run(hashPassword(password), accountId);
+  return res.changes > 0 ? apiOk({ password }) : apiErr('Compte introuvable.');
 }
 
 export function resetPortalPassword(
@@ -124,7 +187,13 @@ export function resetPortalPassword(
        SET password_hash = ?, updated_at = datetime('now') WHERE id = ?`,
     )
     .run(hashPassword(password), accountId);
-  return res.changes > 0 ? apiOk(null) : apiErr('Compte introuvable.');
+  if (res.changes > 0) {
+    db.prepare(
+      `UPDATE web_professor_account SET must_change_password = 1 WHERE id = ?`,
+    ).run(accountId);
+    return apiOk(null);
+  }
+  return apiErr('Compte introuvable.');
 }
 
 export function setPortalAccountActive(
@@ -176,6 +245,7 @@ export function listPortalRequests(
 
 interface RequestCtx {
   id: number;
+  professor_id: number;
   session_id: number;
   kind: 'cancel' | 'move';
   reason: string;
@@ -327,7 +397,29 @@ export function approvePortalRequest(
        (title_fr, title_ar, body_fr, body_ar, session_id, session_request_id)
      VALUES (?, ?, ?, ?, ?, ?)`,
   ).run(a.title_fr, a.title_ar, a.body_fr, a.body_ar, r.session_id, id);
+  notifyProfessor(db, r.professor_id, 'decision', id, {
+    title_fr: `Demande acceptée — ${r.module_name}`,
+    title_ar: `تمت الموافقة على الطلب — ${r.module_name}`,
+    body_fr: a.body_fr,
+    body_ar: a.body_ar,
+  });
   return apiOk(null);
+}
+
+/** Dépose une notification pour le prof (le serveur web l'envoie en push). */
+function notifyProfessor(
+  db: DatabaseSync,
+  professorId: number,
+  kind: string,
+  requestId: number | null,
+  n: { title_fr: string; title_ar: string; body_fr: string; body_ar: string },
+): void {
+  db.prepare(
+    `INSERT INTO app_notification
+       (professor_id, audience, kind, title_fr, title_ar, body_fr, body_ar,
+        session_request_id)
+     VALUES (?, 'prof', ?, ?, ?, ?, ?, ?)`,
+  ).run(professorId, kind, n.title_fr, n.title_ar, n.body_fr, n.body_ar, requestId);
 }
 
 export function rejectPortalRequest(
@@ -335,6 +427,7 @@ export function rejectPortalRequest(
   id: number,
   adminNote: string = '',
 ): ApiResult<null> {
+  const r = loadRequest(db, id);
   const res = db
     .prepare(
       `UPDATE session_request
@@ -342,7 +435,20 @@ export function rejectPortalRequest(
        WHERE id = ? AND status = 'pending'`,
     )
     .run(adminNote, id);
-  return res.changes > 0 ? apiOk(null) : apiErr('Demande introuvable ou déjà traitée.');
+  if (res.changes === 0) return apiErr('Demande introuvable ou déjà traitée.');
+  if (r) {
+    notifyProfessor(db, r.professor_id, 'decision', id, {
+      title_fr: `Demande refusée — ${r.module_name}`,
+      title_ar: `تم رفض الطلب — ${r.module_name}`,
+      body_fr:
+        `Votre demande pour la séance du ${frDate(r.date)} ${hm(r.start_min)} a été refusée.` +
+        (adminNote ? ` Motif : ${adminNote}.` : ''),
+      body_ar:
+        `تم رفض طلبكم بخصوص حصة ${arDate(r.date)} ${hm(r.start_min)}.` +
+        (adminNote ? ` السبب: ${adminNote}.` : ''),
+    });
+  }
+  return apiOk(null);
 }
 
 // --- Réclamations ---------------------------------------------------------------

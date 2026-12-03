@@ -8,6 +8,7 @@ import { guard, type DbGetter } from './helpers';
 import {
   approvePortalRequest,
   createPortalAccount,
+  createAccountsForAllProfessors,
   createPortalAnnouncement,
   deletePortalAnnouncement,
   listPortalAccounts,
@@ -17,6 +18,7 @@ import {
   portalOnlineCount,
   rejectPortalRequest,
   resetPortalPassword,
+  resetPortalPasswordToDefault,
   setAnnouncementActive,
   setComplaintStatus,
   setPortalAccountActive,
@@ -173,6 +175,16 @@ export function registerWebPortalHandlers(
       guard(getDb, (db) =>
         resetPortalPassword(db, Number(payload?.id), String(payload?.password ?? '')),
       ),
+  );
+
+  ipcMain.handle('webportal:bulkAccounts', () =>
+    guard(getDb, (db) => createAccountsForAllProfessors(db)),
+  );
+
+  ipcMain.handle(
+    'webportal:resetPasswordDefault',
+    (_e, payload: { id?: unknown }) =>
+      guard(getDb, (db) => resetPortalPasswordToDefault(db, Number(payload?.id))),
   );
 
   ipcMain.handle(

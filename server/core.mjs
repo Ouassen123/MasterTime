@@ -125,7 +125,10 @@ export function createHandler({ dbPath, publicDir = DEFAULT_PUBLIC }) {
   const run = (sql, ...args) => db.prepare(sql).run(...args);
 
   function profFromReq(req) {
-    const token = parseCookies(req).mt_token;
+    const auth = req.headers.authorization ?? '';
+    const token = auth.startsWith('Bearer ')
+      ? auth.slice(7).trim()
+      : parseCookies(req).mt_token;
     if (!token) return null;
     const s = q1(
       `SELECT ws.token, p.id, p.full_name
@@ -143,7 +146,7 @@ export function createHandler({ dbPath, publicDir = DEFAULT_PUBLIC }) {
 
   /** Créneaux + salles libres pour reporter `sessionId`
    *  (d'aujourd'hui jusqu'à ~4 semaines, borné par la fin du semestre). */
-  function freeSlots(sessionId) {
+  function freeSlots(sessionId, { from = null, to = null, limit = 15 } = {}) {
     const s = q1(
       `SELECT s.id, s.date, s.start_min, s.end_min, s.professor_id,
               mm.master_id, m.name AS master_name, mm.sched_end,
@@ -159,9 +162,11 @@ export function createHandler({ dbPath, publicDir = DEFAULT_PUBLIC }) {
     const dur = s.end_min - s.start_min;
     const today = localToday();
     const horizon = addDays(today, 27);
-    const lastDay = s.sched_end && s.sched_end < horizon ? s.sched_end : horizon;
+    let lastDay = s.sched_end && s.sched_end < horizon ? s.sched_end : horizon;
+    if (to && to < lastDay) lastDay = to;
+    const firstDay = from && from > today ? from : today;
     const out = [];
-    for (let date = today; date <= lastDay && out.length < 15; date = addDays(date, 1)) {
+    for (let date = firstDay; date <= lastDay && out.length < limit; date = addDays(date, 1)) {
       const d = (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
       if (d === 6) continue; // dimanche
       // Jour fermé (férié/examen/fermeture) → ignoré.
@@ -243,10 +248,59 @@ export function createHandler({ dbPath, publicDir = DEFAULT_PUBLIC }) {
         if (rooms.length > 0) {
           out.push({ date, weekday: d, start_min: start, end_min: end, rooms });
         }
-        if (out.length >= 15) return out;
+        if (out.length >= limit) return out;
       }
     }
     return out;
+  }
+
+  // --- Push Expo : envoie les notifications app_notification non poussées ---
+  async function dispatchPush() {
+    const pending = q(
+      `SELECT id, professor_id, audience, title_fr, title_ar, body_fr, body_ar, kind
+       FROM app_notification WHERE pushed = 0 ORDER BY id LIMIT 50`,
+    );
+    for (const n of pending) {
+      const tokens = q(
+        n.audience === 'admin'
+          ? `SELECT t.token, 'ar' AS locale FROM push_token t WHERE t.role = 'admin'`
+          : `SELECT t.token, COALESCE(a.locale, 'ar') AS locale
+             FROM push_token t
+             LEFT JOIN web_professor_account a ON a.professor_id = t.professor_id
+             WHERE t.role = 'prof' AND t.professor_id = ?`,
+        ...(n.audience === 'admin' ? [] : [n.professor_id]),
+      );
+      run(`UPDATE app_notification SET pushed = 1 WHERE id = ?`, n.id);
+      if (tokens.length === 0) continue;
+      const messages = tokens.map((t) => ({
+        to: t.token,
+        sound: 'default',
+        title: t.locale === 'fr' ? n.title_fr : n.title_ar || n.title_fr,
+        body: t.locale === 'fr' ? n.body_fr : n.body_ar || n.body_fr,
+        data: { kind: n.kind, notification_id: n.id },
+      }));
+      try {
+        const r = await fetch('https://exp.host/--/api/v2/push/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify(messages),
+        });
+        const out = await r.json();
+        (out.data ?? []).forEach((tk, i) => {
+          if (tk.status === 'error' && tk.details?.error === 'DeviceNotRegistered') {
+            run(`DELETE FROM push_token WHERE token = ?`, messages[i].to);
+          }
+        });
+      } catch (err) {
+        console.error('[push]', err.message);
+      }
+    }
+  }
+  if (!process.env.MT_NO_PUSH) {
+    const timer = setInterval(() => {
+      dispatchPush().catch((e) => console.error('[push]', e));
+    }, 10_000);
+    timer.unref();
   }
 
   return async function handler(req, res) {
@@ -358,31 +412,56 @@ export function createHandler({ dbPath, publicDir = DEFAULT_PUBLIC }) {
       // --- API professeur --------------------------------------------------
       if (p === '/api/prof/login' && req.method === 'POST') {
         const b = await readBody(req);
+        const login = String(b.login ?? '').trim().toLowerCase();
+        // Anti brute-force : 8 échecs / 10 min par identifiant ou par IP.
+        const ip = req.socket.remoteAddress ?? '';
+        const keys = [`l:${login}`, `i:${ip}`];
+        const fails = q1(
+          `SELECT COUNT(*) AS n FROM login_attempt
+           WHERE key IN (?, ?) AND at > datetime('now', '-10 minutes')`,
+          ...keys,
+        );
+        if (fails && fails.n >= 8) {
+          return json(res, 429, { error: 'Trop de tentatives — réessayez dans quelques minutes' });
+        }
         const acc = q1(
-          `SELECT a.id, a.professor_id, a.password_hash
+          `SELECT a.id, a.professor_id, a.password_hash,
+                  a.must_change_password, a.locale, pr.full_name
            FROM web_professor_account a
+           JOIN professor pr ON pr.id = a.professor_id
            WHERE a.login = ? AND a.is_active = 1`,
-          String(b.login ?? ''),
+          login,
         );
         if (!acc || !verifyPassword(String(b.password ?? ''), acc.password_hash)) {
+          for (const k of keys) run(`INSERT INTO login_attempt (key) VALUES (?)`, k);
           return json(res, 401, { error: 'Identifiants incorrects' });
         }
+        run(`DELETE FROM login_attempt WHERE key = ?`, keys[0]);
         const token = crypto.randomUUID();
+        const mobile = b.client === 'mobile';
         run(
           `INSERT INTO web_session (token, professor_id, expires_at)
-           VALUES (?, ?, datetime('now', '+12 hours'))`,
+           VALUES (?, ?, datetime('now', ?))`,
           token,
           acc.professor_id,
+          mobile ? '+60 days' : '+12 hours',
         );
         res.writeHead(200, {
           'Content-Type': 'application/json',
           'Set-Cookie': `mt_token=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=43200`,
         });
-        return res.end('{"ok":true}');
+        return res.end(JSON.stringify({
+          ok: true,
+          token: mobile ? token : undefined,
+          must_change_password: !!acc.must_change_password,
+          locale: acc.locale,
+          full_name: acc.full_name,
+        }));
       }
 
       if (p === '/api/prof/logout' && req.method === 'POST') {
-        const token = parseCookies(req).mt_token;
+        const bearer = (req.headers.authorization ?? '').replace(/^Bearer /, '').trim();
+        const token = bearer || parseCookies(req).mt_token;
         if (token) run(`DELETE FROM web_session WHERE token = ?`, token);
         res.writeHead(200, {
           'Content-Type': 'application/json',
@@ -404,19 +483,112 @@ export function createHandler({ dbPath, publicDir = DEFAULT_PUBLIC }) {
              ORDER BY m.name`,
             prof.id, prof.id,
           );
+          const acc = q1(
+            `SELECT must_change_password, locale FROM web_professor_account
+             WHERE professor_id = ?`,
+            prof.id,
+          );
           return json(res, 200, {
             id: prof.id,
             full_name: prof.full_name,
             masters,
+            must_change_password: !!acc?.must_change_password,
+            locale: acc?.locale ?? 'ar',
           });
+        }
+
+        if (p === '/api/prof/change-password' && req.method === 'POST') {
+          const b = await readBody(req);
+          const acc = q1(
+            `SELECT id, password_hash FROM web_professor_account WHERE professor_id = ?`,
+            prof.id,
+          );
+          if (!acc || !verifyPassword(String(b.old_password ?? ''), acc.password_hash)) {
+            return json(res, 400, { error: 'Mot de passe actuel incorrect' });
+          }
+          const np = String(b.new_password ?? '');
+          if (np.length < 8) {
+            return json(res, 400, { error: 'Nouveau mot de passe trop court (8 caractères min)' });
+          }
+          if (np === String(b.old_password)) {
+            return json(res, 400, { error: 'Le nouveau mot de passe doit être différent' });
+          }
+          run(
+            `UPDATE web_professor_account
+             SET password_hash = ?, must_change_password = 0, updated_at = datetime('now')
+             WHERE id = ?`,
+            hashPassword(np), acc.id,
+          );
+          return json(res, 200, { ok: true });
+        }
+
+        if (p === '/api/prof/locale' && req.method === 'POST') {
+          const b = await readBody(req);
+          const locale = b.locale === 'fr' ? 'fr' : 'ar';
+          run(`UPDATE web_professor_account SET locale = ? WHERE professor_id = ?`, locale, prof.id);
+          return json(res, 200, { ok: true, locale });
+        }
+
+        if (p === '/api/prof/push-token' && req.method === 'POST') {
+          const b = await readBody(req);
+          const tok = String(b.token ?? '');
+          if (!/^(Expo|Exponent)PushToken\[[^\]]+\]$/.test(tok)) {
+            return json(res, 400, { error: 'Jeton push invalide' });
+          }
+          run(
+            `INSERT INTO push_token (token, professor_id, role, platform)
+             VALUES (?, ?, 'prof', ?)
+             ON CONFLICT(token) DO UPDATE SET professor_id = excluded.professor_id,
+               platform = excluded.platform, last_seen_at = datetime('now')`,
+            tok, prof.id, String(b.platform ?? '').slice(0, 20),
+          );
+          return json(res, 200, { ok: true });
+        }
+
+        if (p === '/api/prof/notifications' && req.method === 'GET') {
+          return json(res, 200, q(
+            `SELECT id, kind, title_fr, title_ar, body_fr, body_ar,
+                    is_read, created_at
+             FROM app_notification
+             WHERE professor_id = ? AND audience = 'prof'
+             ORDER BY id DESC LIMIT 50`,
+            prof.id,
+          ));
+        }
+
+        if (p === '/api/prof/notifications/read' && req.method === 'POST') {
+          run(
+            `UPDATE app_notification SET is_read = 1
+             WHERE professor_id = ? AND audience = 'prof'`,
+            prof.id,
+          );
+          return json(res, 200, { ok: true });
+        }
+
+        if (p === '/api/prof/notes' && req.method === 'GET') {
+          return json(res, 200, q(
+            `SELECT id, rating, note, created_at FROM professor_note
+             WHERE professor_id = ? ORDER BY id DESC LIMIT 50`,
+            prof.id,
+          ));
         }
 
         if (p === '/api/prof/sessions' && req.method === 'GET') {
           const week = url.searchParams.get('week') ?? '';
-          if (!/^\d{4}-\d{2}-\d{2}$/.test(week)) {
+          const from = url.searchParams.get('from') ?? '';
+          const to = url.searchParams.get('to') ?? '';
+          const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+          let wStart, wEnd;
+          if (isDate(from) && isDate(to)) {
+            if (to < from || addDays(from, 62) < to) {
+              return json(res, 400, { error: 'Plage invalide' });
+            }
+            [wStart, wEnd] = [from, to];
+          } else if (isDate(week)) {
+            [wStart, wEnd] = weekBounds(week);
+          } else {
             return json(res, 400, { error: 'Semaine invalide' });
           }
-          const [wStart, wEnd] = weekBounds(week);
           return json(res, 200, {
             weekStart: wStart,
             sessions: q(
@@ -441,7 +613,17 @@ export function createHandler({ dbPath, publicDir = DEFAULT_PUBLIC }) {
 
         if (p === '/api/prof/free-slots' && req.method === 'GET') {
           const sid = Number(url.searchParams.get('session_id'));
-          const slots = freeSlots(sid);
+          const from = url.searchParams.get('from');
+          const to = url.searchParams.get('to');
+          const owns = q1(
+            `SELECT 1 AS x FROM session s
+             JOIN master_module mm ON mm.id = s.master_module_id
+             WHERE s.id = ? AND (s.professor_id = ? OR mm.professor_id = ?)`,
+            sid, prof.id, prof.id,
+          );
+          if (!owns) return json(res, 404, { error: 'Séance introuvable' });
+          const ranged = /^\d{4}-\d{2}-\d{2}$/.test(from ?? '') && /^\d{4}-\d{2}-\d{2}$/.test(to ?? '');
+          const slots = freeSlots(sid, ranged ? { from, to, limit: 80 } : {});
           if (!slots) return json(res, 404, { error: 'Séance introuvable' });
           return json(res, 200, slots);
         }
@@ -504,6 +686,17 @@ export function createHandler({ dbPath, publicDir = DEFAULT_PUBLIC }) {
              VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
             sid, prof.id, kind, String(b.reason ?? '').slice(0, 500),
             pd, ps, pe, pr,
+          );
+          const reqId = q1(`SELECT last_insert_rowid() AS id`).id;
+          const label = kind === 'cancel' ? ['Annulation', 'طلب إلغاء'] : ['Report', 'طلب تأجيل'];
+          run(
+            `INSERT INTO app_notification
+               (professor_id, audience, kind, title_fr, title_ar, body_fr, body_ar, session_request_id)
+             VALUES (NULL, 'admin', 'request', ?, ?, ?, ?, ?)`,
+            `${label[0]} demandé(e)`, label[1],
+            `${prof.full_name} — séance du ${sess.date}`,
+            `${prof.full_name} — حصة ${sess.date}`,
+            reqId,
           );
           return json(res, 201, { ok: true });
         }

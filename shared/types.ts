@@ -1703,6 +1703,8 @@ export interface WindowApi {
       password: string,
     ): Promise<ApiResult<null>>;
     resetPassword(id: number, password: string): Promise<ApiResult<null>>;
+    bulkAccounts(): Promise<ApiResult<PortalBulkAccount[]>>;
+    resetPasswordDefault(id: number): Promise<ApiResult<{ password: string }>>;
     toggleAccount(id: number, active: boolean): Promise<ApiResult<null>>;
     announcements(): Promise<ApiResult<PortalAnnouncementRow[]>>;
     setAnnouncementActive(
@@ -1784,6 +1786,13 @@ export interface PortalComplaintRow {
 }
 
 /** Contenu d'un avis saisi par l'admin (portail web). */
+/** Compte créé en masse : le code provisoire n'est visible qu'une fois. */
+export interface PortalBulkAccount {
+  professor_name: string;
+  login: string;
+  password: string;
+}
+
 export interface AnnouncementInput {
   title_fr: string;
   title_ar?: string;
