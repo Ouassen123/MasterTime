@@ -123,6 +123,17 @@ Import/Export, Paramètres, Sauvegardes</summary>
   **réclamations**, gestion des comptes profs, avis dépubliables
 - Le serveur **redémarre automatiquement** avec l'app s'il était actif
 
+**App mobile Android + iOS (`mobile/`, Expo)**
+- **Professeurs** : séances de la semaine, annulation, report avec tableau
+  des créneaux/salles libres, rappel local la veille à 18h, notifications
+  push, arabe/français au choix, mot de passe provisoire à changer
+- **Administration** : demandes en quasi temps réel (accepter/refuser,
+  choix du créneau), avis (créer/modifier/supprimer), notes 1–5★ sur les
+  profs, notifications push
+- Mêmes comptes/serveur que le portail web ; comptes en masse avec code
+  provisoire depuis la console (Portail web → Comptes profs). Voir
+  [`mobile/README.md`](mobile/README.md)
+
 ## Installation (utilisateur)
 
 1. Télécharger `Master Time Tanger Setup X.Y.Z.exe` depuis les
