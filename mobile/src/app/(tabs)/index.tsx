@@ -3,7 +3,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { Btn, Card, Chip, Screen, T, colors } from '@/components/ui';
 import { api, type SessionItem } from '@/lib/api';
-import { addDays, dmy, hm, mondayOf, todayIso } from '@/lib/dates';
+import { addDays, dmy, mondayOf, todayIso, hmr } from '@/lib/dates';
 import { roomName, useI18n } from '@/lib/i18n';
 import { useAuth } from '@/lib/auth';
 import { syncReminders } from '@/lib/notifications';
@@ -100,7 +100,7 @@ export default function WeekScreen(): React.JSX.Element {
                 return (
                   <Card key={s.id} style={{ borderStartWidth: 4, borderStartColor: STATUS_COLOR[s.status] }}>
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                      <T bold>{`${hm(s.start_min)} – ${hm(s.end_min)}`}</T>
+                      <T bold>{`${hmr(s.start_min, s.end_min)}`}</T>
                       <T bold style={{ color: STATUS_COLOR[s.status] }}>{t[`status_${s.status}` as const]}</T>
                     </View>
                     <T

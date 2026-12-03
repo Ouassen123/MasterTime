@@ -1,10 +1,11 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, ScrollView } from 'react-native';
+import { ScrollView } from 'react-native';
 import { Btn, Card, Field, Screen, T, colors } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { hm } from '@/lib/dates';
 import { useI18n } from '@/lib/i18n';
+import { say } from '@/lib/storage';
 
 export default function CancelScreen(): React.JSX.Element {
   const { t, dayLabel } = useI18n();
@@ -21,7 +22,7 @@ export default function CancelScreen(): React.JSX.Element {
       await api('/api/prof/requests', {
         body: { session_id: Number(p.id), kind: 'cancel', reason },
       });
-      Alert.alert(t.sent);
+      say(t.sent);
       router.back();
     } catch (e) {
       setErr(e instanceof ApiError && e.message !== 'network' ? e.message : t.network);

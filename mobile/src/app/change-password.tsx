@@ -1,21 +1,22 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, ScrollView } from 'react-native';
+import { ScrollView } from 'react-native';
 import { Btn, Card, Field, Screen, T, colors } from '@/components/ui';
 import { ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useI18n } from '@/lib/i18n';
+import { say } from '@/lib/storage';
 
 export default function ChangePasswordScreen(): React.JSX.Element {
   const { t } = useI18n();
-  const { me, changePassword, logout } = useAuth();
+  const { mustChangePassword, changePassword, logout } = useAuth();
   const router = useRouter();
   const [oldPwd, setOldPwd] = useState('');
   const [newPwd, setNewPwd] = useState('');
   const [again, setAgain] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const forced = !!me?.must_change_password;
+  const forced = mustChangePassword;
 
   const submit = async (): Promise<void> => {
     setErr('');
@@ -23,7 +24,7 @@ export default function ChangePasswordScreen(): React.JSX.Element {
     setBusy(true);
     try {
       await changePassword(oldPwd, newPwd);
-      Alert.alert(t.passwordChanged);
+      say(t.passwordChanged);
       if (!forced && router.canGoBack()) router.back();
       else router.replace('/');
     } catch (e) {

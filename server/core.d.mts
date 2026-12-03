@@ -6,6 +6,7 @@ export function verifyPassword(password: string, stored: string): boolean;
 export function createHandler(opts: {
   dbPath: string;
   publicDir?: string;
+  adminOps?: unknown;
 }): (
   req: import('node:http').IncomingMessage,
   res: import('node:http').ServerResponse,

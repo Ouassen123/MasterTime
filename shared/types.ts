@@ -1703,6 +1703,9 @@ export interface WindowApi {
       password: string,
     ): Promise<ApiResult<null>>;
     resetPassword(id: number, password: string): Promise<ApiResult<null>>;
+    adminAccounts(): Promise<ApiResult<PortalAdminAccount[]>>;
+    createAdmin(login: string, name: string, password: string): Promise<ApiResult<null>>;
+    resetAdmin(id: number, password: string): Promise<ApiResult<null>>;
     bulkAccounts(): Promise<ApiResult<PortalBulkAccount[]>>;
     resetPasswordDefault(id: number): Promise<ApiResult<{ password: string }>>;
     toggleAccount(id: number, active: boolean): Promise<ApiResult<null>>;
@@ -1786,6 +1789,15 @@ export interface PortalComplaintRow {
 }
 
 /** Contenu d'un avis saisi par l'admin (portail web). */
+/** Compte administrateur de l'app mobile. */
+export interface PortalAdminAccount {
+  id: number;
+  login: string;
+  display_name: string;
+  is_active: number;
+  created_at: string;
+}
+
 /** Compte créé en masse : le code provisoire n'est visible qu'une fois. */
 export interface PortalBulkAccount {
   professor_name: string;

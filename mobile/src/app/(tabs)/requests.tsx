@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { Card, Screen, T, colors } from '@/components/ui';
 import { api, type RequestItem } from '@/lib/api';
-import { hm } from '@/lib/dates';
+import { hmr } from '@/lib/dates';
 import { roomName, useI18n } from '@/lib/i18n';
 
 const COLOR = { pending: colors.gold, approved: colors.ok, rejected: colors.danger } as const;
@@ -45,12 +45,12 @@ export default function RequestsScreen(): React.JSX.Element {
               <T bold>{t[`kind_${r.kind}` as const]}</T>
               <T bold style={{ color: COLOR[r.status] }}>{t[`req_${r.status}` as const]}</T>
             </View>
-            <T style={{ marginTop: 4 }}>{`${dayLabel(r.session_date)} · ${hm(r.start_min)}–${hm(r.end_min)}`}</T>
+            <T style={{ marginTop: 4 }}>{`${dayLabel(r.session_date)} · ${hmr(r.start_min, r.end_min)}`}</T>
             <T muted size={13}>{`${r.module_name} · ${r.master_name}`}</T>
             {r.kind === 'move' && (
               <T size={14} style={{ marginTop: 4 }}>
                 {r.proposed_date
-                  ? `→ ${dayLabel(r.proposed_date)} ${hm(r.proposed_start_min ?? 0)}–${hm(r.proposed_end_min ?? 0)} · ${roomName(r.proposed_room_name ?? '', locale)}`
+                  ? `→ ${dayLabel(r.proposed_date)} ${hmr(r.proposed_start_min ?? 0, r.proposed_end_min ?? 0)} · ${roomName(r.proposed_room_name ?? '', locale)}`
                   : t.adminChooses}
               </T>
             )}

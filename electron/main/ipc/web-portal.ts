@@ -25,6 +25,11 @@ import {
   updatePortalAnnouncement,
 } from '../db/web-portal.service';
 import {
+  createAdminAccount,
+  listAdminAccounts,
+  resetAdminPassword,
+} from '../db/admin-mobile.service';
+import {
   startWebServer,
   stopWebServer,
   webServerStatus,
@@ -175,6 +180,24 @@ export function registerWebPortalHandlers(
       guard(getDb, (db) =>
         resetPortalPassword(db, Number(payload?.id), String(payload?.password ?? '')),
       ),
+  );
+
+  ipcMain.handle('webportal:adminAccounts', () =>
+    guard(getDb, (db) => listAdminAccounts(db)),
+  );
+
+  ipcMain.handle(
+    'webportal:createAdmin',
+    (_e, p: { login?: unknown; name?: unknown; password?: unknown }) =>
+      guard(getDb, (db) =>
+        createAdminAccount(db, String(p?.login ?? ''), String(p?.name ?? ''), String(p?.password ?? '')),
+      ),
+  );
+
+  ipcMain.handle(
+    'webportal:resetAdmin',
+    (_e, p: { id?: unknown; password?: unknown }) =>
+      guard(getDb, (db) => resetAdminPassword(db, Number(p?.id), String(p?.password ?? ''))),
   );
 
   ipcMain.handle('webportal:bulkAccounts', () =>

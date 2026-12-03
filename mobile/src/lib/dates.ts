@@ -28,6 +28,10 @@ export const weekdayOf = (iso: string): number => (fromIso(iso).getDay() + 6) % 
 
 export const hm = (m: number): string => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
 
+/** Plage horaire toujours affichée de gauche à droite (08:00–10:00), même en arabe. */
+export const hmr = (a: number, b: number): string =>
+  `\u2066${hm(a)}–${hm(b)}\u2069`;
+
 export const dmy = (iso: string): string => {
   const [y, m, d] = iso.split('-');
   return `${d}/${m}/${y}`;

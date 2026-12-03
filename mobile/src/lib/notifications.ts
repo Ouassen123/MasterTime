@@ -9,14 +9,16 @@ import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { api, type SessionItem } from './api';
-import { addDays, fromIso, hm, todayIso } from './dates';
+import { addDays, fromIso, todayIso, hmr } from './dates';
 import { roomName, type Locale } from './i18n';
 
 export const REMINDER_KEY = 'mt.reminders';
 const REMINDER_HOUR = 18;
 const HORIZON_DAYS = 14;
 
-Notifications.setNotificationHandler({
+const isWeb = Platform.OS === 'web';
+
+if (!isWeb) Notifications.setNotificationHandler({
   handleNotification: async () => ({
     shouldPlaySound: true,
     shouldSetBadge: false,
@@ -26,6 +28,7 @@ Notifications.setNotificationHandler({
 });
 
 async function ensureChannel(): Promise<void> {
+  if (isWeb) return;
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('default', {
       name: 'MasterTime',
@@ -36,6 +39,7 @@ async function ensureChannel(): Promise<void> {
 }
 
 async function ensurePermission(): Promise<boolean> {
+  if (isWeb) return false;
   await ensureChannel();
   const cur = await Notifications.getPermissionsAsync();
   if (cur.status === 'granted') return true;
@@ -44,15 +48,15 @@ async function ensurePermission(): Promise<boolean> {
 }
 
 /** Enregistre l'appareil pour les push (nécessite un build de développement sur Android). */
-export async function registerPush(): Promise<void> {
-  if (!Device.isDevice) return;
+export async function registerPush(role: 'prof' | 'admin' = 'prof'): Promise<void> {
+  if (isWeb || !Device.isDevice) return;
   if (!(await ensurePermission())) return;
   try {
     const projectId =
       Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
     if (!projectId) return;
     const { data } = await Notifications.getExpoPushTokenAsync({ projectId });
-    await api('/api/prof/push-token', {
+    await api(`/api/${role}/push-token`, {
       body: { token: data, platform: Platform.OS },
     });
   } catch {
@@ -70,6 +74,7 @@ export async function setRemindersEnabled(on: boolean, locale: Locale): Promise<
 }
 
 export async function clearReminders(): Promise<void> {
+  if (isWeb) return;
   await Notifications.cancelAllScheduledNotificationsAsync();
 }
 
@@ -78,6 +83,7 @@ export async function clearReminders(): Promise<void> {
  * annulée, la veille à 18h00. À rappeler à chaque rafraîchissement.
  */
 export async function syncReminders(locale: Locale): Promise<void> {
+  if (isWeb) return;
   await Notifications.cancelAllScheduledNotificationsAsync();
   if (!(await remindersEnabled())) return;
   if (!(await ensurePermission())) return;
@@ -98,7 +104,7 @@ export async function syncReminders(locale: Locale): Promise<void> {
       identifier: `reminder-${s.id}`,
       content: {
         title,
-        body: `${s.module_name}\n${hm(s.start_min)}–${hm(s.end_min)} · ${roomName(s.room_name, locale)} · ${s.master_name}`,
+        body: `${s.module_name}\n${hmr(s.start_min, s.end_min)} · ${roomName(s.room_name, locale)} · ${s.master_name}`,
         data: { sessionId: s.id },
       },
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: when },

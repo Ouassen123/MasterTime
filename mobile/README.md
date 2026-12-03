@@ -6,6 +6,18 @@ Expo SDK 58 / React Native / Expo Router — un seul code pour Android et iPhone
 Elle parle au **même serveur que le portail web** (`server/core.mjs`) : mêmes
 comptes profs, mêmes demandes, mêmes avis. Rien à ré-importer.
 
+## Espace administration (même app, bouton « الإدارة » à la connexion)
+
+- **Demandes des profs en quasi temps réel** (rafraîchi toutes les 15 s + push) :
+  accepter ou refuser avec une note ; pour un report sans créneau, tableau des
+  créneaux/salles libres pour le choisir. Même logique que le desktop (gardes de
+  conflit, historique, **avis FR/AR publié automatiquement**, notification au prof)
+- **Avis** : créer, modifier, masquer/publier, supprimer
+- **Professeurs** : donner une note (1 à 5 étoiles) et un commentaire — visibles
+  par le prof dans l'app et notifiés en push
+- Notifications admin (nouvelle demande), langue AR/FR, changement de mot de passe
+- Comptes : desktop → Portail web → Comptes profs → *Comptes administrateur*
+
 ## Fonctions (côté professeur)
 
 - Connexion avec le compte créé par l'admin (code provisoire → **changement
@@ -36,6 +48,20 @@ connexion (elle est mémorisée).
 - **Expo Go** (iPhone / Android) : tout fonctionne **sauf le push distant sur
   Android** (retiré d'Expo Go depuis SDK 53) — les rappels locaux marchent.
 - Pour le push complet : *development build* (`eas build --profile development`).
+
+## Tester sur le PC (sans téléphone)
+
+```bash
+# 1. serveur sur une COPIE de la base (ne touche pas aux vraies données)
+DB_PATH=/chemin/copie.db PORT=8090 node server/index.mjs
+# 2. app en mode navigateur
+cd mobile && EXPO_PUBLIC_API_URL=http://localhost:8090 npx expo start --web --port 8081
+```
+
+Ouvrir http://localhost:8081 (rappels locaux et push désactivés sur le web).
+
+> `server/admin-ops.mjs` (opérations admin) est **généré** par
+> `npm run build:server` (lancé automatiquement avant dev/test/build).
 
 ## Mise en production
 

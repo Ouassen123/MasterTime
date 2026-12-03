@@ -4,10 +4,19 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
-import * as SecureStore from 'expo-secure-store';
+import { secureDelete, secureGet, secureSet } from './storage';
 
 const TOKEN_KEY = 'mt.token';
 const URL_KEY = 'mt.apiUrl';
+const ROLE_KEY = 'mt.role';
+
+export type Role = 'prof' | 'admin';
+let role: Role = 'prof';
+export const getRole = (): Role => role;
+export async function setRole(r: Role): Promise<void> {
+  role = r;
+  await AsyncStorage.setItem(ROLE_KEY, r);
+}
 
 let baseUrl = '';
 let token: string | null = null;
@@ -27,12 +36,13 @@ export const normalizeUrl = (u: string): string => {
   return /^https?:\/\//i.test(v) ? v : v ? `https://${v}` : '';
 };
 
-export async function loadSession(): Promise<{ token: string | null; url: string }> {
+export async function loadSession(): Promise<{ token: string | null; url: string; role: Role }> {
+  role = (await AsyncStorage.getItem(ROLE_KEY)) === 'admin' ? 'admin' : 'prof';
   const savedUrl = (await AsyncStorage.getItem(URL_KEY)) ?? '';
-  const fromConfig = String(Constants.expoConfig?.extra?.apiUrl ?? '');
+  const fromConfig = String(process.env.EXPO_PUBLIC_API_URL ?? Constants.expoConfig?.extra?.apiUrl ?? '');
   baseUrl = normalizeUrl(savedUrl || fromConfig);
-  token = await SecureStore.getItemAsync(TOKEN_KEY);
-  return { token, url: baseUrl };
+  token = await secureGet(TOKEN_KEY);
+  return { token, url: baseUrl, role };
 }
 
 export async function setServerUrl(u: string): Promise<void> {
@@ -44,8 +54,8 @@ export const getServerUrl = (): string => baseUrl;
 
 export async function setToken(t: string | null): Promise<void> {
   token = t;
-  if (t) await SecureStore.setItemAsync(TOKEN_KEY, t);
-  else await SecureStore.deleteItemAsync(TOKEN_KEY);
+  if (t) await secureSet(TOKEN_KEY, t);
+  else await secureDelete(TOKEN_KEY);
 }
 
 export const setUnauthorizedHandler = (fn: () => void): void => {
@@ -139,4 +149,51 @@ export interface NoteItem {
   rating: number | null;
   note: string;
   created_at: string;
+}
+
+// --- Types admin -------------------------------------------------------------
+
+export interface AdminMe {
+  display_name: string;
+  login: string;
+  locale: 'ar' | 'fr';
+  must_change_password: boolean;
+  pending_requests: number;
+}
+
+export interface AdminRequest {
+  id: number;
+  session_id: number;
+  professor_name: string;
+  kind: 'cancel' | 'move';
+  status: 'pending' | 'approved' | 'rejected';
+  reason: string;
+  admin_note: string;
+  created_at: string;
+  session_label: string;
+  session_date: string;
+  session_start_min: number;
+  session_end_min: number;
+  session_room_name: string | null;
+  proposed_date: string | null;
+  proposed_start_min: number | null;
+  proposed_end_min: number | null;
+  proposed_room_name: string | null;
+}
+
+export interface AdminAnnouncement {
+  id: number;
+  title_fr: string;
+  title_ar: string;
+  body_fr: string;
+  body_ar: string;
+  is_active: number;
+  published_at: string;
+}
+
+export interface ProfessorBrief {
+  id: number;
+  full_name: string;
+  nb_notes: number;
+  avg_rating: number | null;
 }

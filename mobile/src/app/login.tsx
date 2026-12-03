@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Btn, Card, Chip, Field, Screen, T, colors } from '@/components/ui';
-import { ApiError, getServerUrl } from '@/lib/api';
+import { ApiError, getRole, getServerUrl, type Role } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useI18n } from '@/lib/i18n';
 
@@ -10,6 +10,7 @@ export default function LoginScreen(): React.JSX.Element {
   const { t, locale, setLocale } = useI18n();
   const { login } = useAuth();
   const [url, setUrl] = useState(getServerUrl());
+  const [role, setRoleSel] = useState<Role>(getRole());
   const [id, setId] = useState('');
   const [pwd, setPwd] = useState('');
   const [busy, setBusy] = useState(false);
@@ -19,7 +20,7 @@ export default function LoginScreen(): React.JSX.Element {
     setErr('');
     setBusy(true);
     try {
-      await login(url, id.trim(), pwd);
+      await login(role, url, id.trim(), pwd);
     } catch (e) {
       setErr(e instanceof ApiError && e.message !== 'network' ? e.message : t.network);
     } finally {
@@ -46,6 +47,10 @@ export default function LoginScreen(): React.JSX.Element {
               <Chip label="Français" selected={locale === 'fr'} onPress={() => void setLocale('fr')} />
             </View>
             <Card>
+              <View style={{ flexDirection: 'row', marginBottom: 10 }}>
+                <Chip label={t.roleProf} selected={role === 'prof'} onPress={() => setRoleSel('prof')} />
+                <Chip label={t.roleAdmin} selected={role === 'admin'} onPress={() => setRoleSel('admin')} />
+              </View>
               <T bold size={18} style={{ marginBottom: 10 }}>{t.login}</T>
               <Field label={t.server} value={url} onChangeText={setUrl} keyboardType="url" placeholder="https://…" />
               <T muted size={12} style={{ marginTop: -8, marginBottom: 12 }}>{t.serverHint}</T>

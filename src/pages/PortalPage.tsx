@@ -38,6 +38,7 @@ import { useTranslation } from 'react-i18next';
 import { api, errorMessage, hasApi } from '../api/client';
 import type {
   PortalAccountRow,
+  PortalAdminAccount,
   PortalAnnouncementRow,
   PortalComplaintRow,
   PortalRequestRow,
@@ -62,6 +63,7 @@ export function PortalPage(): React.JSX.Element {
   const [reqStatus, setReqStatus] = useState('pending');
   const [complaints, setComplaints] = useState<PortalComplaintRow[]>([]);
   const [accounts, setAccounts] = useState<PortalAccountRow[]>([]);
+  const [admins, setAdmins] = useState<PortalAdminAccount[]>([]);
   const [profs, setProfs] = useState<ProfessorRow[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [announcements, setAnnouncements] = useState<PortalAnnouncementRow[]>(
@@ -90,11 +92,13 @@ export function PortalPage(): React.JSX.Element {
   }, []);
 
   const loadAccounts = useCallback(async () => {
-    const [r, p, ro] = await Promise.all([
+    const [r, p, ro, ad] = await Promise.all([
       api().webportal.accounts(),
       api().professors.list(),
       api().rooms.list(),
+      api().webportal.adminAccounts(),
     ]);
+    if (ad.ok) setAdmins(ad.data);
     if (r.ok) setAccounts(r.data);
     if (p.ok) setProfs(p.data);
     if (ro.ok) setRooms(ro.data);
@@ -478,6 +482,72 @@ export function PortalPage(): React.JSX.Element {
     },
   ];
 
+  /** Comptes administrateur de l'app mobile. */
+  const adminAccountsBlock = (
+    <Card size="small" title={t('portal.adminAccounts')} style={{ marginTop: 16 }}>
+      <Button
+        style={{ marginBottom: 10 }}
+        onClick={() => {
+          let login = '';
+          let name = '';
+          let pwd = '';
+          Modal.confirm({
+            title: t('portal.newAdmin'),
+            width: 420,
+            content: (
+              <Space direction="vertical" style={{ width: '100%' }}>
+                <Input placeholder={t('portal.loginPh')} onChange={(e) => { login = e.target.value; }} />
+                <Input placeholder={t('portal.adminName')} onChange={(e) => { name = e.target.value; }} />
+                <Input.Password placeholder={t('portal.pwdPhAdmin')} onChange={(e) => { pwd = e.target.value; }} />
+              </Space>
+            ),
+            onOk: async () => {
+              const res = await api().webportal.createAdmin(login, name, pwd);
+              if (res.ok) {
+                void message.success(t('portal.accountCreated'));
+                void loadAccounts();
+              } else void message.error(errorMessage(res));
+            },
+          });
+        }}
+      >
+        {t('portal.newAdmin')}
+      </Button>
+      <Table
+        rowKey="id"
+        size="small"
+        pagination={false}
+        dataSource={admins}
+        columns={[
+          { title: t('portal.colLogin'), dataIndex: 'login' },
+          { title: t('portal.adminName'), dataIndex: 'display_name' },
+          {
+            title: '',
+            render: (_: unknown, r: PortalAdminAccount) => (
+              <Button
+                size="small"
+                onClick={() => {
+                  let pwd = '';
+                  Modal.confirm({
+                    title: t('portal.resetPwd'),
+                    content: <Input.Password placeholder={t('portal.pwdPhAdmin')} onChange={(e) => { pwd = e.target.value; }} />,
+                    onOk: async () => {
+                      const res = await api().webportal.resetAdmin(r.id, pwd);
+                      if (res.ok) void message.success(t('portal.pwdReset'));
+                      else void message.error(errorMessage(res));
+                    },
+                  });
+                }}
+              >
+                {t('portal.resetPwd')}
+              </Button>
+            ),
+          },
+        ]}
+      />
+    </Card>
+  );
+
   /** Crée les comptes manquants avec un code provisoire (affiché une fois). */
   const bulkCreate = async (): Promise<void> => {
     const res = await api().webportal.bulkAccounts();
@@ -840,6 +910,7 @@ export function PortalPage(): React.JSX.Element {
                   columns={accountCols}
                   pagination={{ pageSize: 15 }}
                 />
+                {adminAccountsBlock}
               </>
             ),
           },

@@ -114,7 +114,7 @@ export function verifyPassword(password, stored) {
  * @param {{ dbPath: string, publicDir?: string }} opts
  * @returns {(req: http.IncomingMessage, res: http.ServerResponse) => void}
  */
-export function createHandler({ dbPath, publicDir = DEFAULT_PUBLIC }) {
+export function createHandler({ dbPath, publicDir = DEFAULT_PUBLIC, adminOps = null }) {
   const db = new DatabaseSync(dbPath);
   db.exec('PRAGMA journal_mode=WAL');
   db.exec('PRAGMA foreign_keys=ON');
@@ -303,10 +303,207 @@ export function createHandler({ dbPath, publicDir = DEFAULT_PUBLIC }) {
     timer.unref();
   }
 
+  // --- Admin mobile : opérations métier = bundle de la logique desktop ------
+  let opsPromise = null;
+  const getOps = () =>
+    adminOps
+      ? Promise.resolve(adminOps)
+      : (opsPromise ??= import('./admin-ops.mjs').catch((e) => {
+          console.error('[admin-ops]', e.message);
+          return null;
+        }));
+
+  function adminFromReq(req) {
+    const auth = req.headers.authorization ?? '';
+    if (!auth.startsWith('Bearer ')) return null;
+    const token = auth.slice(7).trim();
+    const s = q1(
+      `SELECT s.token, a.id, a.display_name, a.login, a.locale, a.must_change_password
+       FROM admin_session s JOIN web_admin_account a ON a.id = s.admin_id
+       WHERE s.token = ? AND s.expires_at > datetime('now') AND a.is_active = 1`,
+      token,
+    );
+    if (!s) return null;
+    run(`UPDATE admin_session SET last_seen_at = datetime('now') WHERE token = ?`, token);
+    return s;
+  }
+
+  /** Throttle commun (8 échecs / 10 min par identifiant ou IP). */
+  function throttled(keys) {
+    const f = q1(
+      `SELECT COUNT(*) AS n FROM login_attempt
+       WHERE key IN (?, ?) AND at > datetime('now', '-10 minutes')`,
+      ...keys,
+    );
+    return !!f && f.n >= 8;
+  }
+
+  async function handleAdmin(req, res, p, url) {
+    if (p === '/api/admin/login' && req.method === 'POST') {
+      const b = await readBody(req);
+      const login = String(b.login ?? '').trim().toLowerCase();
+      const keys = [`a:${login}`, `i:${req.socket.remoteAddress ?? ''}`];
+      if (throttled(keys)) {
+        return json(res, 429, { error: 'Trop de tentatives — réessayez dans quelques minutes' });
+      }
+      const acc = q1(
+        `SELECT id, password_hash, display_name, locale, must_change_password
+         FROM web_admin_account WHERE login = ? AND is_active = 1`,
+        login,
+      );
+      if (!acc || !verifyPassword(String(b.password ?? ''), acc.password_hash)) {
+        for (const k of keys) run(`INSERT INTO login_attempt (key) VALUES (?)`, k);
+        return json(res, 401, { error: 'Identifiants incorrects' });
+      }
+      run(`DELETE FROM login_attempt WHERE key = ?`, keys[0]);
+      const token = crypto.randomUUID();
+      run(
+        `INSERT INTO admin_session (token, admin_id, expires_at)
+         VALUES (?, ?, datetime('now', '+60 days'))`,
+        token, acc.id,
+      );
+      return json(res, 200, {
+        ok: true, token, display_name: acc.display_name, locale: acc.locale,
+        must_change_password: !!acc.must_change_password,
+      });
+    }
+
+    const admin = adminFromReq(req);
+    if (!admin) return json(res, 401, { error: 'Non connecté' });
+    const out = (r) => (r.ok ? json(res, 200, r.data ?? { ok: true }) : json(res, 400, { error: r.error }));
+    const ops = await getOps();
+    const needOps = () => json(res, 501, { error: 'Opérations admin indisponibles sur ce serveur' });
+
+    if (p === '/api/admin/logout' && req.method === 'POST') {
+      run(`DELETE FROM admin_session WHERE token = ?`, admin.token);
+      return json(res, 200, { ok: true });
+    }
+    if (p === '/api/admin/me' && req.method === 'GET') {
+      return json(res, 200, {
+        display_name: admin.display_name, login: admin.login, locale: admin.locale,
+        must_change_password: !!admin.must_change_password,
+        pending_requests: q1(`SELECT COUNT(*) AS n FROM session_request WHERE status = 'pending'`).n,
+      });
+    }
+    if (p === '/api/admin/change-password' && req.method === 'POST') {
+      const b = await readBody(req);
+      const acc = q1(`SELECT password_hash FROM web_admin_account WHERE id = ?`, admin.id);
+      if (!verifyPassword(String(b.old_password ?? ''), acc.password_hash)) {
+        return json(res, 400, { error: 'Mot de passe actuel incorrect' });
+      }
+      const np = String(b.new_password ?? '');
+      if (np.length < 8) return json(res, 400, { error: 'Nouveau mot de passe trop court (8 caractères min)' });
+      if (np === String(b.old_password)) return json(res, 400, { error: 'Le nouveau mot de passe doit être différent' });
+      run(
+        `UPDATE web_admin_account SET password_hash = ?, must_change_password = 0,
+         updated_at = datetime('now') WHERE id = ?`,
+        hashPassword(np), admin.id,
+      );
+      return json(res, 200, { ok: true });
+    }
+    if (p === '/api/admin/locale' && req.method === 'POST') {
+      const b = await readBody(req);
+      const locale = b.locale === 'fr' ? 'fr' : 'ar';
+      run(`UPDATE web_admin_account SET locale = ? WHERE id = ?`, locale, admin.id);
+      return json(res, 200, { ok: true, locale });
+    }
+    if (p === '/api/admin/push-token' && req.method === 'POST') {
+      const b = await readBody(req);
+      const tok = String(b.token ?? '');
+      if (!/^(Expo|Exponent)PushToken\[[^\]]+\]$/.test(tok)) {
+        return json(res, 400, { error: 'Jeton push invalide' });
+      }
+      run(
+        `INSERT INTO push_token (token, professor_id, role, platform)
+         VALUES (?, NULL, 'admin', ?)
+         ON CONFLICT(token) DO UPDATE SET professor_id = NULL, role = 'admin',
+           platform = excluded.platform, last_seen_at = datetime('now')`,
+        tok, String(b.platform ?? '').slice(0, 20),
+      );
+      return json(res, 200, { ok: true });
+    }
+    if (p === '/api/admin/notifications' && req.method === 'GET') {
+      return json(res, 200, q(
+        `SELECT id, kind, title_fr, title_ar, body_fr, body_ar, is_read, created_at
+         FROM app_notification WHERE audience = 'admin' ORDER BY id DESC LIMIT 50`,
+      ));
+    }
+    if (p === '/api/admin/notifications/read' && req.method === 'POST') {
+      run(`UPDATE app_notification SET is_read = 1 WHERE audience = 'admin'`);
+      return json(res, 200, { ok: true });
+    }
+
+    if (!ops) return needOps();
+
+    if (p === '/api/admin/requests' && req.method === 'GET') {
+      return out(ops.listPortalRequests(db, url.searchParams.get('status') ?? 'pending'));
+    }
+    if (p === '/api/admin/requests/approve' && req.method === 'POST') {
+      const b = await readBody(req);
+      const slot = b.slot && b.slot.date
+        ? {
+            date: String(b.slot.date), start_min: Number(b.slot.start_min),
+            end_min: Number(b.slot.end_min), room_id: Number(b.slot.room_id),
+          }
+        : undefined;
+      return out(ops.approvePortalRequest(db, null, Number(b.id), String(b.note ?? '').slice(0, 500), slot));
+    }
+    if (p === '/api/admin/requests/reject' && req.method === 'POST') {
+      const b = await readBody(req);
+      return out(ops.rejectPortalRequest(db, Number(b.id), String(b.note ?? '').slice(0, 500)));
+    }
+    if (p === '/api/admin/free-slots' && req.method === 'GET') {
+      const from = url.searchParams.get('from');
+      const to = url.searchParams.get('to');
+      const ranged = /^\d{4}-\d{2}-\d{2}$/.test(from ?? '') && /^\d{4}-\d{2}-\d{2}$/.test(to ?? '');
+      const slots = freeSlots(Number(url.searchParams.get('session_id')), ranged ? { from, to, limit: 80 } : {});
+      return slots ? json(res, 200, slots) : json(res, 404, { error: 'Séance introuvable' });
+    }
+    if (p === '/api/admin/announcements' && req.method === 'GET') {
+      return out(ops.listPortalAnnouncements(db));
+    }
+    if (p.startsWith('/api/admin/announcements/') && req.method === 'POST') {
+      const b = await readBody(req);
+      const input = {
+        title_fr: String(b.title_fr ?? ''), title_ar: String(b.title_ar ?? ''),
+        body_fr: String(b.body_fr ?? ''), body_ar: String(b.body_ar ?? ''),
+      };
+      const action = p.slice('/api/admin/announcements/'.length);
+      if (action === 'create') return out(ops.createPortalAnnouncement(db, input));
+      if (action === 'update') return out(ops.updatePortalAnnouncement(db, Number(b.id), input));
+      if (action === 'delete') return out(ops.deletePortalAnnouncement(db, Number(b.id)));
+      if (action === 'active') return out(ops.setAnnouncementActive(db, Number(b.id), b.active !== false));
+    }
+    if (p === '/api/admin/professors' && req.method === 'GET') {
+      return out(ops.listProfessorsBrief(db));
+    }
+    if (p === '/api/admin/notes' && req.method === 'GET') {
+      return out(ops.listProfessorNotes(db, Number(url.searchParams.get('professor_id'))));
+    }
+    if (p === '/api/admin/notes' && req.method === 'POST') {
+      const b = await readBody(req);
+      return out(ops.addProfessorNote(db, Number(b.professor_id),
+        b.rating == null || b.rating === '' ? null : Number(b.rating), String(b.note ?? '')));
+    }
+    return json(res, 404, { error: 'Introuvable' });
+  }
+
   return async function handler(req, res) {
     const url = new URL(req.url, 'http://x');
     const p = url.pathname;
+    // CORS : l'app mobile (et son mode web de test) utilise des jetons
+    // Bearer, jamais de cookie → l'origine générique est sans risque.
+    if (p.startsWith('/api/')) {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204);
+        return res.end();
+      }
+    }
     try {
+      if (p.startsWith('/api/admin/')) return await handleAdmin(req, res, p, url);
       // --- API publique ----------------------------------------------------
       if (p === '/api/masters' && req.method === 'GET') {
         return json(res, 200, q(

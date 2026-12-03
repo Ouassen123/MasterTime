@@ -93,6 +93,7 @@ import type {
   PortalAnnouncementRow,
   PortalComplaintRow,
   AnnouncementInput,
+  PortalAdminAccount,
   PortalBulkAccount,
   PortalOnlineCount,
   PortalRequestRow,
@@ -478,6 +479,12 @@ const api: WindowApi = {
       }),
     resetPassword: (id: number, password: string): Promise<ApiResult<null>> =>
       ipcRenderer.invoke('webportal:resetPassword', { id, password }),
+    adminAccounts: (): Promise<ApiResult<PortalAdminAccount[]>> =>
+      ipcRenderer.invoke('webportal:adminAccounts'),
+    createAdmin: (login: string, name: string, password: string): Promise<ApiResult<null>> =>
+      ipcRenderer.invoke('webportal:createAdmin', { login, name, password }),
+    resetAdmin: (id: number, password: string): Promise<ApiResult<null>> =>
+      ipcRenderer.invoke('webportal:resetAdmin', { id, password }),
     bulkAccounts: (): Promise<ApiResult<PortalBulkAccount[]>> =>
       ipcRenderer.invoke('webportal:bulkAccounts'),
     resetPasswordDefault: (

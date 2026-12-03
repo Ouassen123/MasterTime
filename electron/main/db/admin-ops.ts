@@ -1,0 +1,21 @@
+/**
+ * Point d'entrée du bundle `server/admin-ops.mjs` (esbuild) : opérations
+ * admin exécutées par le serveur web pour l'app mobile, avec EXACTEMENT
+ * la même logique (gardes de conflit, historique, avis FR/AR) que le
+ * desktop. Voir scripts/build-server-ops.mjs.
+ */
+export {
+  approvePortalRequest,
+  createPortalAnnouncement,
+  deletePortalAnnouncement,
+  listPortalAnnouncements,
+  listPortalRequests,
+  rejectPortalRequest,
+  setAnnouncementActive,
+  updatePortalAnnouncement,
+} from './web-portal.service';
+export {
+  addProfessorNote,
+  listProfessorNotes,
+  listProfessorsBrief,
+} from './admin-mobile.service';

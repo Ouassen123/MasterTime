@@ -24,7 +24,9 @@ import {
   rejectPortalRequest,
   resetPortalPasswordToDefault,
 } from '../electron/main/db/web-portal.service';
-import { createHandler } from '../server/core.mjs';
+import { createHandler, hashPassword } from '../server/core.mjs';
+import * as adminOps from '../electron/main/db/admin-ops';
+import { createAdminAccount } from '../electron/main/db/admin-mobile.service';
 
 process.env.MT_NO_PUSH = '1';
 
@@ -103,7 +105,7 @@ beforeAll(async () => {
       mmId, profId, roomId,
     ),
   );
-  server = http.createServer(createHandler({ dbPath }));
+  server = http.createServer(createHandler({ dbPath, adminOps }));
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
@@ -247,5 +249,129 @@ describe('Comptes en masse', () => {
     const login = await call('POST', '/api/prof/login', { login: 'prof.mob', password: pw, client: 'mobile' });
     expect([200, 429]).toContain(login.status);
     if (login.status === 200) expect(login.data.must_change_password).toBe(true);
+  });
+});
+
+describe('API mobile admin', () => {
+  let tok = '';
+  let reqId = 0;
+  const profLogin = async (): Promise<string> => {
+    // État connu quel que soit l'ordre : mot de passe fixé + compteur d'échecs purgé.
+    db.prepare("UPDATE web_professor_account SET password_hash = ?, must_change_password = 0 WHERE login = 'prof.mob'").run(hashPassword('nouveau-mdp-1'));
+    db.exec('DELETE FROM login_attempt');
+    return (await call('POST', '/api/prof/login', { login: 'prof.mob', password: 'nouveau-mdp-1', client: 'mobile' })).data.token;
+  };
+
+  it('compte admin : login, provisoire à changer, jetons non interchangeables', async () => {
+    expect(createAdminAccount(db, 'admin.mob', 'Admin Mobile', 'admin-provisoire').ok).toBe(true);
+    expect((await call('POST', '/api/admin/login', { login: 'admin.mob', password: 'faux' })).status).toBe(401);
+    const ok = await call('POST', '/api/admin/login', { login: 'admin.mob', password: 'admin-provisoire' });
+    expect(ok.status).toBe(200);
+    expect(ok.data.must_change_password).toBe(true);
+    tok = ok.data.token;
+    expect((await call('GET', '/api/admin/me')).status).toBe(401);
+    // Le mot de passe du prof a été changé plus haut, mais selon l'ordre
+    // d'exécution on retombe sur le provisoire : on crée un jeton prof frais.
+    const profTok = await profLogin();
+    if (profTok) expect((await call('GET', '/api/admin/me', undefined, profTok)).status).toBe(401);
+    expect((await call('GET', '/api/prof/me', undefined, tok)).status).toBe(401);
+    expect((await call('POST', '/api/admin/change-password', { old_password: 'admin-provisoire', new_password: 'admin-nouveau-1' }, tok)).status).toBe(200);
+    expect((await call('GET', '/api/admin/me', undefined, tok)).data.must_change_password).toBe(false);
+  });
+
+  it('CORS : préflight OPTIONS accepté', async () => {
+    const r = await fetch(base + '/api/admin/me', {
+      method: 'OPTIONS',
+      headers: { Origin: 'http://localhost:8081', 'Access-Control-Request-Method': 'GET' },
+    });
+    expect(r.status).toBe(204);
+    expect(r.headers.get('access-control-allow-headers')).toContain('Authorization');
+  });
+
+  it('demande de report sans créneau : visible côté admin + notif', async () => {
+    const prof = await profLogin();
+    const s2 = Number(
+      run(
+        db,
+        `INSERT INTO session (master_module_id, professor_id, room_id, date, start_min, end_min)
+         SELECT master_module_id, professor_id, room_id, '2099-06-14', 480, 600 FROM session LIMIT 1`,
+      ).lastInsertRowid,
+    );
+    expect((await call('POST', '/api/prof/requests', { session_id: s2, kind: 'move', reason: 'Colloque' }, prof)).status).toBe(201);
+    const list = await call('GET', '/api/admin/requests?status=pending', undefined, tok);
+    expect(list.status).toBe(200);
+    const mine = list.data.find((r: { session_id: number }) => r.session_id === s2);
+    expect(mine).toBeTruthy();
+    expect(mine.proposed_date).toBeNull();
+    reqId = mine.id;
+    expect((await call('GET', '/api/admin/me', undefined, tok)).data.pending_requests).toBeGreaterThan(0);
+    expect((await call('GET', '/api/admin/notifications', undefined, tok)).data.length).toBeGreaterThan(0);
+  });
+
+  it('approuver sans créneau refusé ; avec créneau admin : séance déplacée + avis', async () => {
+    const bad = await call('POST', '/api/admin/requests/approve', { id: reqId }, tok);
+    expect(bad.status).toBe(400);
+    expect(bad.data.error).toContain('Créneau requis');
+    const sid = (db.prepare('SELECT session_id FROM session_request WHERE id = ?').get(reqId) as { session_id: number }).session_id;
+    const slots = await call('GET', `/api/admin/free-slots?session_id=${sid}`, undefined, tok);
+    expect(slots.status).toBe(200);
+    expect(slots.data.length).toBeGreaterThan(0);
+    const sl = slots.data[0];
+    const okr = await call('POST', '/api/admin/requests/approve', {
+      id: reqId,
+      note: 'OK',
+      slot: { date: sl.date, start_min: sl.start_min, end_min: sl.end_min, room_id: sl.rooms[0].id },
+    }, tok);
+    expect(okr.status).toBe(200);
+    const moved = db.prepare('SELECT date FROM session WHERE id = ?').get(sid) as { date: string };
+    expect(moved.date).toBe(sl.date);
+    const ann = await call('GET', '/api/admin/announcements', undefined, tok);
+    expect(ann.data.some((a: { title_fr: string }) => a.title_fr.startsWith('Report'))).toBe(true);
+  });
+
+  it('refus par l’admin ; double traitement refusé', async () => {
+    const prof = await profLogin();
+    const sid = (db.prepare("SELECT id FROM session WHERE status = 'PREVUE' ORDER BY id DESC LIMIT 1").get() as { id: number }).id;
+    expect((await call('POST', '/api/prof/requests', { session_id: sid, kind: 'cancel', reason: 'x' }, prof)).status).toBe(201);
+    const id = (await call('GET', '/api/admin/requests', undefined, tok)).data[0].id;
+    expect((await call('POST', '/api/admin/requests/reject', { id, note: 'Non' }, tok)).status).toBe(200);
+    expect((await call('POST', '/api/admin/requests/reject', { id, note: 'Non' }, tok)).status).toBe(400);
+  });
+
+  it('CRUD avis', async () => {
+    const mk = await call('POST', '/api/admin/announcements/create', { title_fr: 'Examens', body_fr: 'Début le 15', title_ar: 'امتحانات', body_ar: 'ابتداء' }, tok);
+    expect(mk.status).toBe(200);
+    const id = (await call('GET', '/api/admin/announcements', undefined, tok)).data.find((a: { title_fr: string }) => a.title_fr === 'Examens').id;
+    expect((await call('POST', '/api/admin/announcements/update', { id, title_fr: 'Examens (maj)', body_fr: 'Report' }, tok)).status).toBe(200);
+    expect((await call('POST', '/api/admin/announcements/active', { id, active: false }, tok)).status).toBe(200);
+    expect((await call('POST', '/api/admin/announcements/delete', { id }, tok)).status).toBe(200);
+  });
+
+  it('notes sur un prof : validation, moyenne, visibles côté prof + notif', async () => {
+    const profs = await call('GET', '/api/admin/professors', undefined, tok);
+    const p = profs.data.find((x: { full_name: string }) => x.full_name === 'Prof Mobile');
+    expect(p).toBeTruthy();
+    expect((await call('POST', '/api/admin/notes', { professor_id: p.id, rating: 9, note: 'x' }, tok)).status).toBe(400);
+    expect((await call('POST', '/api/admin/notes', { professor_id: p.id, rating: 4, note: 'Très ponctuel' }, tok)).status).toBe(200);
+    expect((await call('POST', '/api/admin/notes', { professor_id: p.id, rating: 5, note: '' }, tok)).status).toBe(200);
+    const after = (await call('GET', '/api/admin/professors', undefined, tok)).data.find((x: { id: number }) => x.id === p.id);
+    expect(after.avg_rating).toBe(4.5);
+    expect((await call('GET', `/api/admin/notes?professor_id=${p.id}`, undefined, tok)).data).toHaveLength(2);
+    const profTok = await profLogin();
+    expect((await call('GET', '/api/prof/notes', undefined, profTok)).data).toHaveLength(2);
+    const inbox = (await call('GET', '/api/prof/notifications', undefined, profTok)).data;
+    expect(inbox.some((n: { kind: string }) => n.kind === 'note')).toBe(true);
+  });
+
+  it('jeton push admin enregistré avec le rôle admin', async () => {
+    expect((await call('POST', '/api/admin/push-token', { token: 'ExponentPushToken[adm1]', platform: 'android' }, tok)).status).toBe(200);
+    const row = db.prepare("SELECT role, professor_id FROM push_token WHERE token = 'ExponentPushToken[adm1]'").get() as { role: string; professor_id: number | null };
+    expect(row.role).toBe('admin');
+    expect(row.professor_id).toBeNull();
+  });
+
+  it('anti brute-force admin', async () => {
+    for (let i = 0; i < 8; i++) await call('POST', '/api/admin/login', { login: 'inconnu', password: 'x' });
+    expect((await call('POST', '/api/admin/login', { login: 'inconnu', password: 'x' })).status).toBe(429);
   });
 });
