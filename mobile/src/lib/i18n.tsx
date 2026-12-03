@@ -1,0 +1,219 @@
+/**
+ * i18n AR / FR. L'arabe est la langue par défaut ; le choix du prof est
+ * mémorisé localement ET côté serveur. RTL géré via la prop `direction`
+ * des vues (pas de rechargement de l'app nécessaire).
+ */
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+
+export type Locale = 'ar' | 'fr';
+
+const ar = {
+  appName: 'ماستر تايم — طنجة',
+  login: 'تسجيل الدخول',
+  loginId: 'المعرف',
+  password: 'كلمة المرور',
+  server: 'عنوان الخادم',
+  serverHint: 'يُمنح من طرف الإدارة',
+  signIn: 'دخول',
+  signOut: 'تسجيل الخروج',
+  welcome: 'مرحباً',
+  tabWeek: 'حصصي',
+  tabRequests: 'طلباتي',
+  tabInbox: 'الإشعارات',
+  tabSettings: 'الإعدادات',
+  thisWeek: 'هذا الأسبوع',
+  weekOf: 'الأسبوع من',
+  noSessions: 'لا توجد حصص هذا الأسبوع',
+  cancel: 'إلغاء',
+  postpone: 'تأجيل',
+  back: 'رجوع',
+  send: 'إرسال',
+  confirm: 'تأكيد',
+  reason: 'السبب (اختياري)',
+  cancelSession: 'إلغاء الحصة',
+  cancelHelp: 'سيتم إرسال الطلب للإدارة، وعند الموافقة يُنشر إعلان تلقائياً للطلبة.',
+  moveSession: 'اقتراح تأجيل',
+  moveHelp: 'اختر الأسبوع ثم الموعد والقاعة الشاغرة، وستصادق الإدارة على طلبك.',
+  freeSlots: 'الأوقات الشاغرة',
+  yourSessions: 'حصصك هذا الأسبوع',
+  noFree: 'لا توجد أوقات شاغرة في هذا الأسبوع',
+  pickRoom: 'اضغط على القاعة للاختيار',
+  seats: 'مقعد',
+  sendNoChoice: 'إرسال الطلب فقط — تختار الإدارة التوقيت',
+  chosen: 'الموعد المختار',
+  sent: 'تم إرسال الطلب — في انتظار مصادقة الإدارة',
+  pendingBadge: 'طلب قيد المعالجة',
+  status_PREVUE: 'مجدولة',
+  status_REALISEE: 'تمت',
+  status_ANNULEE: 'ملغاة',
+  status_REPORTEE: 'مؤجلة',
+  status_NON_ENCORE_REALISEE: 'لم تتم',
+  req_pending: 'قيد الانتظار',
+  req_approved: 'مقبول',
+  req_rejected: 'مرفوض',
+  kind_cancel: 'إلغاء',
+  kind_move: 'تأجيل',
+  adminChooses: 'الإدارة ستختار التوقيت',
+  noRequests: 'لا توجد طلبات',
+  adminNote: 'ملاحظة الإدارة',
+  noNotifications: 'لا توجد إشعارات',
+  markRead: 'تعليم الكل كمقروء',
+  language: 'اللغة',
+  reminders: 'تذكير قبل يوم من الحصة',
+  remindersHelp: 'إشعار على الساعة 18:00 مساءً يذكّرك بحصص الغد والقاعة',
+  changePassword: 'تغيير كلمة المرور',
+  firstLoginTitle: 'اختر كلمة مرور جديدة',
+  firstLoginHelp: 'هذه أول زيارة: يجب تغيير كلمة المرور المؤقتة.',
+  oldPassword: 'كلمة المرور الحالية',
+  newPassword: 'كلمة المرور الجديدة (8 أحرف على الأقل)',
+  confirmPassword: 'تأكيد كلمة المرور',
+  mismatch: 'كلمتا المرور غير متطابقتين',
+  passwordChanged: 'تم تغيير كلمة المرور',
+  notes: 'ملاحظات الإدارة',
+  noNotes: 'لا توجد ملاحظات',
+  error: 'خطأ',
+  network: 'تعذر الاتصال بالخادم',
+  reminderTitle: 'تذكير: حصة غداً',
+  loading: 'جاري التحميل…',
+  days: ['الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد'],
+};
+
+const fr: typeof ar = {
+  appName: 'MasterTime — Tanger',
+  login: 'Connexion',
+  loginId: 'Identifiant',
+  password: 'Mot de passe',
+  server: 'Adresse du serveur',
+  serverHint: 'Fournie par l’administration',
+  signIn: 'Se connecter',
+  signOut: 'Déconnexion',
+  welcome: 'Bonjour',
+  tabWeek: 'Mes séances',
+  tabRequests: 'Mes demandes',
+  tabInbox: 'Notifications',
+  tabSettings: 'Réglages',
+  thisWeek: 'Cette semaine',
+  weekOf: 'Semaine du',
+  noSessions: 'Aucune séance cette semaine',
+  cancel: 'Annuler',
+  postpone: 'Reporter',
+  back: 'Retour',
+  send: 'Envoyer',
+  confirm: 'Confirmer',
+  reason: 'Motif (facultatif)',
+  cancelSession: 'Annuler la séance',
+  cancelHelp: 'La demande part à l’administration ; une fois acceptée, un avis est publié automatiquement pour les étudiants.',
+  moveSession: 'Proposer un report',
+  moveHelp: 'Choisissez la semaine, puis le créneau et la salle libres ; l’administration validera.',
+  freeSlots: 'Créneaux disponibles',
+  yourSessions: 'Vos séances cette semaine',
+  noFree: 'Aucun créneau libre cette semaine',
+  pickRoom: 'Touchez une salle pour choisir',
+  seats: 'places',
+  sendNoChoice: 'Envoyer sans choisir — l’administration fixera le créneau',
+  chosen: 'Créneau choisi',
+  sent: 'Demande envoyée — en attente de validation',
+  pendingBadge: 'Demande en cours',
+  status_PREVUE: 'Prévue',
+  status_REALISEE: 'Réalisée',
+  status_ANNULEE: 'Annulée',
+  status_REPORTEE: 'Reportée',
+  status_NON_ENCORE_REALISEE: 'Non réalisée',
+  req_pending: 'En attente',
+  req_approved: 'Acceptée',
+  req_rejected: 'Refusée',
+  kind_cancel: 'Annulation',
+  kind_move: 'Report',
+  adminChooses: 'L’administration choisira le créneau',
+  noRequests: 'Aucune demande',
+  adminNote: 'Note de l’administration',
+  noNotifications: 'Aucune notification',
+  markRead: 'Tout marquer comme lu',
+  language: 'Langue',
+  reminders: 'Rappel la veille de la séance',
+  remindersHelp: 'Notification à 18h00 pour vos séances du lendemain (salle incluse)',
+  changePassword: 'Changer le mot de passe',
+  firstLoginTitle: 'Choisissez un nouveau mot de passe',
+  firstLoginHelp: 'Première connexion : le mot de passe provisoire doit être changé.',
+  oldPassword: 'Mot de passe actuel',
+  newPassword: 'Nouveau mot de passe (8 caractères min.)',
+  confirmPassword: 'Confirmer le mot de passe',
+  mismatch: 'Les mots de passe ne correspondent pas',
+  passwordChanged: 'Mot de passe modifié',
+  notes: 'Notes de l’administration',
+  noNotes: 'Aucune note',
+  error: 'Erreur',
+  network: 'Serveur injoignable',
+  reminderTitle: 'Rappel : séance demain',
+  loading: 'Chargement…',
+  days: ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'],
+};
+
+const DICTS = { ar, fr };
+export type Dict = typeof ar;
+
+/** « Salle 3 » → « القاعة 3 » (même logique que le portail web). */
+export const roomName = (name: string, locale: Locale): string =>
+  locale === 'ar'
+    ? name.replace(/Salle/g, 'القاعة').replace(/Amphi/g, 'المدرج').replace(/Annexe/g, 'الملحقة')
+    : name;
+
+interface I18nValue {
+  locale: Locale;
+  isRTL: boolean;
+  t: Dict;
+  setLocale: (l: Locale, persistRemote?: boolean) => Promise<void>;
+  dayLabel: (iso: string) => string;
+}
+
+const Ctx = createContext<I18nValue | null>(null);
+const KEY = 'mt.locale';
+
+export function I18nProvider({
+  children,
+  onLocaleChange,
+}: {
+  children: React.ReactNode;
+  onLocaleChange?: (l: Locale) => void;
+}): React.JSX.Element {
+  const [locale, setLoc] = useState<Locale>('ar');
+
+  useEffect(() => {
+    void AsyncStorage.getItem(KEY).then((v) => {
+      if (v === 'fr' || v === 'ar') setLoc(v);
+    });
+  }, []);
+
+  const setLocale = useCallback(
+    async (l: Locale): Promise<void> => {
+      setLoc(l);
+      await AsyncStorage.setItem(KEY, l);
+      onLocaleChange?.(l);
+    },
+    [onLocaleChange],
+  );
+
+  const value = useMemo<I18nValue>(() => {
+    const t = DICTS[locale];
+    return {
+      locale,
+      isRTL: locale === 'ar',
+      t,
+      setLocale,
+      dayLabel: (iso: string) => {
+        const [y, m, d] = iso.split('-').map(Number);
+        const wd = (new Date(y, m - 1, d).getDay() + 6) % 7;
+        return `${t.days[wd]} ${d}/${m}`;
+      },
+    };
+  }, [locale, setLocale]);
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+export function useI18n(): I18nValue {
+  const v = useContext(Ctx);
+  if (!v) throw new Error('I18nProvider manquant');
+  return v;
+}

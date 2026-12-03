@@ -1,0 +1,66 @@
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import { Alert, ScrollView } from 'react-native';
+import { Btn, Card, Field, Screen, T, colors } from '@/components/ui';
+import { ApiError } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { useI18n } from '@/lib/i18n';
+
+export default function ChangePasswordScreen(): React.JSX.Element {
+  const { t } = useI18n();
+  const { me, changePassword, logout } = useAuth();
+  const router = useRouter();
+  const [oldPwd, setOldPwd] = useState('');
+  const [newPwd, setNewPwd] = useState('');
+  const [again, setAgain] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const forced = !!me?.must_change_password;
+
+  const submit = async (): Promise<void> => {
+    setErr('');
+    if (newPwd !== again) return setErr(t.mismatch);
+    setBusy(true);
+    try {
+      await changePassword(oldPwd, newPwd);
+      Alert.alert(t.passwordChanged);
+      if (!forced && router.canGoBack()) router.back();
+      else router.replace('/');
+    } catch (e) {
+      setErr(e instanceof ApiError && e.message !== 'network' ? e.message : t.network);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Screen>
+      <ScrollView contentContainerStyle={{ padding: 16 }}>
+        <Card>
+          {forced && (
+            <>
+              <T bold size={18}>{t.firstLoginTitle}</T>
+              <T muted style={{ marginBottom: 12 }}>{t.firstLoginHelp}</T>
+            </>
+          )}
+          <Field label={t.oldPassword} value={oldPwd} onChangeText={setOldPwd} secureTextEntry />
+          <Field label={t.newPassword} value={newPwd} onChangeText={setNewPwd} secureTextEntry />
+          <Field label={t.confirmPassword} value={again} onChangeText={setAgain} secureTextEntry />
+          {err ? <T style={{ color: colors.danger, marginBottom: 10 }}>{err}</T> : null}
+          <Btn
+            label={t.confirm}
+            onPress={() => void submit()}
+            busy={busy}
+            disabled={!oldPwd || newPwd.length < 8}
+          />
+          {forced && (
+            <>
+              <T style={{ height: 8 }}>{' '}</T>
+              <Btn label={t.signOut} kind="ghost" onPress={() => void logout()} />
+            </>
+          )}
+        </Card>
+      </ScrollView>
+    </Screen>
+  );
+}
