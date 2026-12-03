@@ -39,3 +39,7 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Projets natifs générés (expo prebuild)
+/android
+/ios

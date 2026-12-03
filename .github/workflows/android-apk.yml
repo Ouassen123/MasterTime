@@ -1,0 +1,70 @@
+name: Android APK
+
+# Construit l'APK installable de l'app mobile (signé avec la clé de debug,
+# suffisant pour installer sur un téléphone / tester). Publié dans la release
+# « mobile-latest ».
+on:
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: "Adresse du backend (modifiable aussi sur l'écran de connexion)"
+        default: "http://192.168.0.101:8080"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Dépendances
+        run: npm ci --legacy-peer-deps
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Projet Android natif
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Compilation de l'APK
+        env:
+          EXPO_PUBLIC_API_URL: ${{ inputs.api_url }}
+        working-directory: mobile/android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+
+      - name: Renommer l'APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk MasterTime-Tanger-mobile.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MasterTime-Tanger-mobile-apk
+          path: mobile/MasterTime-Tanger-mobile.apk
+
+      - name: Publier dans la release mobile-latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          API_URL: ${{ inputs.api_url }}
+        run: |
+          gh release delete mobile-latest --cleanup-tag --yes --repo "$GITHUB_REPOSITORY" || true
+          gh release create mobile-latest MasterTime-Tanger-mobile.apk \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "App mobile (APK) — dernière version" \
+            --notes "APK Android de test. Backend par défaut : $API_URL (modifiable sur l'écran de connexion). Installer en autorisant les sources inconnues."
