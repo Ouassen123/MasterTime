@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView } from 'react-native';
-import { Btn, Card, Field, Screen, T, colors } from '@/components/ui';
+import { Btn, Card, PwdField, Screen, T, colors } from '@/components/ui';
 import { ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useI18n } from '@/lib/i18n';
@@ -36,7 +36,7 @@ export default function ChangePasswordScreen(): React.JSX.Element {
 
   return (
     <Screen>
-      <ScrollView contentContainerStyle={{ padding: 16 }}>
+      <ScrollView contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled">
         <Card>
           {forced && (
             <>
@@ -44,9 +44,9 @@ export default function ChangePasswordScreen(): React.JSX.Element {
               <T muted style={{ marginBottom: 12 }}>{t.firstLoginHelp}</T>
             </>
           )}
-          <Field label={t.oldPassword} value={oldPwd} onChangeText={setOldPwd} secureTextEntry />
-          <Field label={t.newPassword} value={newPwd} onChangeText={setNewPwd} secureTextEntry />
-          <Field label={t.confirmPassword} value={again} onChangeText={setAgain} secureTextEntry />
+          <PwdField label={t.oldPassword} value={oldPwd} onChangeText={setOldPwd} />
+          <PwdField label={t.newPassword} value={newPwd} onChangeText={setNewPwd} />
+          <PwdField label={t.confirmPassword} value={again} onChangeText={setAgain} />
           {err ? <T style={{ color: colors.danger, marginBottom: 10 }}>{err}</T> : null}
           <Btn
             label={t.confirm}

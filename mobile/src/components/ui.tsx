@@ -1,3 +1,5 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { StyleProp, TextInputProps, TextStyle, ViewStyle } from 'react-native';
 import { useI18n } from '@/lib/i18n';
@@ -117,6 +119,46 @@ export function Field(props: TextInputProps & { label: string }): React.JSX.Elem
           style,
         ]}
       />
+    </View>
+  );
+}
+
+/** Champ mot de passe avec œil afficher/masquer. */
+export function PwdField(props: TextInputProps & { label: string }): React.JSX.Element {
+  const { isRTL } = useI18n();
+  const { label, style, ...rest } = props;
+  const [show, setShow] = useState(false);
+  return (
+    <View style={{ marginBottom: 12 }}>
+      <T muted size={13} style={{ marginBottom: 4 }}>
+        {label}
+      </T>
+      <View style={{ justifyContent: 'center' }}>
+        <TextInput
+          placeholderTextColor={colors.muted}
+          autoCapitalize="none"
+          autoCorrect={false}
+          secureTextEntry={!show}
+          {...rest}
+          style={[
+            s.input,
+            { textAlign: isRTL ? 'right' : 'left', writingDirection: isRTL ? 'rtl' : 'ltr' },
+            isRTL ? { paddingLeft: 44 } : { paddingRight: 44 },
+            style,
+          ]}
+        />
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setShow((v) => !v)}
+          hitSlop={10}
+          style={{
+            position: 'absolute',
+            end: 12,
+          }}
+        >
+          <Ionicons name={show ? 'eye-off-outline' : 'eye-outline'} size={22} color={colors.muted} />
+        </Pressable>
+      </View>
     </View>
   );
 }
