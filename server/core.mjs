@@ -27,6 +27,10 @@ const MIME = {
   '.jpg': 'image/jpeg',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
+  '.ttf': 'font/ttf',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.map': 'application/json; charset=utf-8',
 };
 
 // --- Utilitaires -------------------------------------------------------------
@@ -114,7 +118,7 @@ export function verifyPassword(password, stored) {
  * @param {{ dbPath: string, publicDir?: string }} opts
  * @returns {(req: http.IncomingMessage, res: http.ServerResponse) => void}
  */
-export function createHandler({ dbPath, publicDir = DEFAULT_PUBLIC, adminOps = null }) {
+export function createHandler({ dbPath, publicDir = DEFAULT_PUBLIC, adminOps = null, appDir = null }) {
   const db = new DatabaseSync(dbPath);
   db.exec('PRAGMA journal_mode=WAL');
   db.exec('PRAGMA foreign_keys=ON');
@@ -936,6 +940,25 @@ export function createHandler({ dbPath, publicDir = DEFAULT_PUBLIC, adminOps = n
 
       // --- Fichiers statiques ----------------------------------------------
       if (req.method === 'GET') {
+        // App mobile (build web Expo) : /app → mobile/dist, bundles sous /_expo.
+        if (appDir && fs.existsSync(path.join(appDir, 'index.html'))) {
+          const send = (f) => {
+            const ext = path.extname(f).toLowerCase();
+            res.writeHead(200, { 'Content-Type': MIME[ext] ?? 'application/octet-stream' });
+            return fs.createReadStream(f).pipe(res);
+          };
+          if (p === '/app' || p === '/app/') return send(path.join(appDir, 'index.html'));
+          if (p.startsWith('/app/') || p.startsWith('/_expo/')) {
+            const rel2 = p.startsWith('/app/') ? p.slice(4) : p;
+            const file2 = path.join(appDir, path.normalize(rel2).replace(/^([/\\])+/, ''));
+            if (!file2.startsWith(path.normalize(appDir))) {
+              return json(res, 403, { error: 'Interdit' });
+            }
+            if (fs.existsSync(file2) && fs.statSync(file2).isFile()) return send(file2);
+            // Route cliente Expo Router (rechargement sur un chemin profond)
+            if (p.startsWith('/app/')) return send(path.join(appDir, 'index.html'));
+          }
+        }
         let rel = p === '/' ? '/index.html' : p;
         const file = path.join(publicDir, path.normalize(rel).replace(/^([/\\])+/, ''));
         if (!file.startsWith(path.normalize(publicDir))) {

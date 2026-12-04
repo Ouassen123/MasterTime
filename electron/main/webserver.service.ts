@@ -51,13 +51,15 @@ export async function startWebServer(
   if (state) return;
   const corePath = path.join(appRoot, 'server', 'core.mjs');
   const publicDir = path.join(appRoot, 'web', 'public');
+  const appDir = path.join(appRoot, 'mobile', 'dist');
   const mod = (await import(pathToFileURL(corePath).href)) as {
     createHandler: (o: {
       dbPath: string;
       publicDir: string;
+      appDir: string;
     }) => http.RequestListener;
   };
-  const handler = mod.createHandler({ dbPath, publicDir });
+  const handler = mod.createHandler({ dbPath, publicDir, appDir });
   const server = http.createServer(handler);
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
