@@ -47,7 +47,11 @@ for (const f of fs.readdirSync(migDir).filter((f) => /^\d{4}_.*\.sql$/.test(f)).
 }
 db.close();
 
-const handler = createHandler({ dbPath });
+const handler = createHandler({
+  dbPath,
+  publicDir: process.env.WEB_PUBLIC ?? undefined,
+  appDir: process.env.APP_DIR ?? path.join(root, 'mobile', 'dist'),
+});
 http.createServer(handler).listen(port, () => {
   console.log(`[web] Portail MasterTime → http://localhost:${port}`);
 });
