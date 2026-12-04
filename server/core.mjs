@@ -481,6 +481,29 @@ export function createHandler({ dbPath, publicDir = DEFAULT_PUBLIC, adminOps = n
     if (p === '/api/admin/professors' && req.method === 'GET') {
       return out(ops.listProfessorsBrief(db));
     }
+    if (p === '/api/admin/professor' && req.method === 'GET') {
+      return out(ops.getProfessorPortal(db, Number(url.searchParams.get('id'))));
+    }
+    if (p === '/api/admin/professors/create' && req.method === 'POST') {
+      const b = await readBody(req);
+      return out(ops.createProfessorPortal(db, {
+        full_name: String(b.full_name ?? ''),
+        internal_ref: b.internal_ref ?? null,
+        email: b.email ?? null,
+        phone: b.phone ?? null,
+        is_active: b.is_active !== false,
+      }));
+    }
+    if (p === '/api/admin/professors/update' && req.method === 'POST') {
+      const b = await readBody(req);
+      return out(ops.updateProfessorPortal(db, Number(b.id), {
+        full_name: String(b.full_name ?? ''),
+        internal_ref: b.internal_ref ?? null,
+        email: b.email ?? null,
+        phone: b.phone ?? null,
+        is_active: b.is_active !== false,
+      }));
+    }
     if (p === '/api/admin/notes' && req.method === 'GET') {
       return out(ops.listProfessorNotes(db, Number(url.searchParams.get('professor_id'))));
     }

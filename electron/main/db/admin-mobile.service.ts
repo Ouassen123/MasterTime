@@ -6,7 +6,8 @@
 import { DatabaseSync } from 'node:sqlite';
 import crypto from 'node:crypto';
 import { apiErr, apiOk } from '../../../shared/types';
-import type { ApiResult } from '../../../shared/types';
+import type { ApiResult, ProfessorInput } from '../../../shared/types';
+import { createProfessor, updateProfessor } from './professor.service';
 
 function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -94,7 +95,6 @@ export function listProfessorsBrief(
                 (SELECT ROUND(AVG(n.rating), 1) FROM professor_note n
                   WHERE n.professor_id = p.id AND n.rating IS NOT NULL) AS avg_rating
          FROM professor p
-         WHERE EXISTS (SELECT 1 FROM master_module mm WHERE mm.professor_id = p.id)
          ORDER BY p.full_name`,
       )
       .all() as unknown as ProfessorBrief[],
@@ -183,7 +183,47 @@ export function notifyProfessor(
   return apiOk(null);
 }
 
-// --- Réglages du site public (textes + couleurs) ------------------------------
+// --- Professeurs : création / édition depuis l'app ---------------------------
+
+export interface ProfessorEditRow {
+  id: number;
+  full_name: string;
+  internal_ref: string | null;
+  email: string | null;
+  phone: string | null;
+  is_active: number;
+}
+
+/** Fiche prof pour le formulaire d'édition de l'app admin. */
+export function getProfessorPortal(
+  db: DatabaseSync,
+  id: number,
+): ApiResult<ProfessorEditRow> {
+  const row = db
+    .prepare(
+      `SELECT id, full_name, internal_ref, email, phone, is_active
+       FROM professor WHERE id = ?`,
+    )
+    .get(id) as unknown as ProfessorEditRow | undefined;
+  return row ? apiOk(row) : apiErr('Professeur introuvable.');
+}
+
+export function createProfessorPortal(
+  db: DatabaseSync,
+  input: ProfessorInput,
+): ApiResult<unknown> {
+  return createProfessor(db, null, input);
+}
+
+export function updateProfessorPortal(
+  db: DatabaseSync,
+  id: number,
+  input: ProfessorInput,
+): ApiResult<unknown> {
+  return updateProfessor(db, null, id, input);
+}
+
+// --- Réglages du site public (textes + couleurs + logo) ----------------------
 
 const SITE_KEYS = [
   'site_title',
@@ -191,6 +231,7 @@ const SITE_KEYS = [
   'footer_text',
   'color_primary',
   'color_header',
+  'logo',
 ] as const;
 
 export function getSiteSettings(db: DatabaseSync): ApiResult<Record<string, string>> {
@@ -205,12 +246,17 @@ export function updateSiteSettings(
   db: DatabaseSync,
   input: Record<string, unknown>,
 ): ApiResult<null> {
-  const upd = db.prepare('UPDATE site_setting SET value = ? WHERE key = ?');
+  const upd = db.prepare(
+    `INSERT INTO site_setting (key, value) VALUES (?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+  );
   db.exec('BEGIN');
   try {
     for (const k of SITE_KEYS) {
       const v = input[k];
-      if (typeof v === 'string') upd.run(v.trim().slice(0, 200), k);
+      if (typeof v !== 'string') continue;
+      // Le logo est un data-URI base64 : limite large ; les autres clés 200.
+      upd.run(k, k === 'logo' ? v.slice(0, 500_000) : v.trim().slice(0, 200));
     }
     db.exec('COMMIT');
   } catch (e) {

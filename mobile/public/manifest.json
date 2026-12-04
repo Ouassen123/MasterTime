@@ -1,0 +1,15 @@
+{
+  "name": "MasterTime FSJP Tanger",
+  "short_name": "MasterTime",
+  "description": "Emplois du temps des Masters — FSJP Tanger",
+  "start_url": "/app/",
+  "scope": "/app/",
+  "display": "standalone",
+  "dir": "rtl",
+  "lang": "ar",
+  "background_color": "#0f172a",
+  "theme_color": "#1d4ed8",
+  "icons": [
+    { "src": "/app/icon.png", "sizes": "1024x1024", "type": "image/png", "purpose": "any" }
+  ]
+}

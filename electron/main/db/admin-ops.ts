@@ -21,9 +21,12 @@ export {
 } from './web-portal.service';
 export {
   addProfessorNote,
+  createProfessorPortal,
+  getProfessorPortal,
   getSiteSettings,
   listProfessorNotes,
   listProfessorsBrief,
   notifyProfessor,
+  updateProfessorPortal,
   updateSiteSettings,
 } from './admin-mobile.service';

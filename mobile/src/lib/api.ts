@@ -219,4 +219,22 @@ export interface SiteSettings {
   footer_text: string;
   color_primary: string;
   color_header: string;
+  logo?: string;
+}
+
+export interface ProfessorEdit {
+  id: number;
+  full_name: string;
+  internal_ref: string | null;
+  email: string | null;
+  phone: string | null;
+  is_active: number;
+}
+
+export interface ProfessorForm {
+  full_name: string;
+  internal_ref: string | null;
+  email: string | null;
+  phone: string | null;
+  is_active: boolean;
 }

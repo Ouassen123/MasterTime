@@ -84,6 +84,9 @@ const MT = (() => {
       if (/^#[0-9a-fA-F]{3,8}$/.test(s.color_header || '')) {
         document.documentElement.style.setProperty('--navy', s.color_header);
       }
+      if (typeof s.logo === 'string' && /^(data:image\/|\/|https?:\/\/)/.test(s.logo)) {
+        document.querySelectorAll('[data-site-logo]').forEach((el) => { el.src = s.logo; });
+      }
     } catch {
       // réglages indisponibles : valeurs par défaut conservées
     }
@@ -91,7 +94,7 @@ const MT = (() => {
 
   function header(active) {
     return `
-      <img src="/assets/logo.png" alt="FSJP Tanger" onerror="this.style.display='none'">
+      <img data-site-logo src="/assets/logo.png" alt="FSJP Tanger" onerror="this.style.display='none'">
       <div class="titles">
         <h1 data-site-title>Emplois du temps — Masters</h1>
         <p data-site-subtitle>Faculté des Sciences Juridiques et Politiques — Tanger</p>

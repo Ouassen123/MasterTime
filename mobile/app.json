@@ -38,6 +38,14 @@
       ],
       "expo-build-properties",
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "MasterTime accède à vos photos pour choisir le logo du site.",
+          "microphonePermission": false,
+          "cameraPermission": false
+        }
+      ],
+      [
         "expo-build-properties",
         {
           "android": {
