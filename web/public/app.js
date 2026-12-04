@@ -100,6 +100,7 @@ const MT = (() => {
         <a href="/" ${active === 'home' ? 'style="background:rgba(255,255,255,.3)"' : ''}>الرئيسية</a>
         <a href="/edt.html" ${active === 'edt' ? 'style="background:rgba(255,255,255,.3)"' : ''}>جدول الحصص</a>
         <a href="/prof.html" ${active === 'prof' ? 'style="background:rgba(255,255,255,.3)"' : ''}>فضاء الأستاذ</a>
+        <a href="/app">📱 التطبيق</a>
       </nav>`;
   }
 
