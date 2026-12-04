@@ -49,6 +49,33 @@ connexion (elle est mémorisée).
   Android** (retiré d'Expo Go depuis SDK 53) — les rappels locaux marchent.
 - Pour le push complet : *development build* (`eas build --profile development`).
 
+## Installer l'APK sur un téléphone Android (test avec le backend sur le PC)
+
+L'APK est construit par GitHub Actions (workflow **Android APK**, lancé à la
+main : onglet *Actions* → *Run workflow*, en indiquant l'adresse du backend) et
+publié ici : <https://github.com/Ouassen123/MasterTime/releases/tag/mobile-latest>
+
+1. **Backend sur le PC** : lancer l'app desktop MasterTime (le portail démarre
+   sur le port 8080). Autoriser le port dans le pare-feu Windows, **une seule
+   fois**, dans un PowerShell *administrateur* :
+   ```powershell
+   netsh advfirewall firewall add rule name="MasterTime 8080" dir=in action=allow protocol=TCP localport=8080 profile=private,domain
+   ```
+2. Le téléphone doit être sur le **même Wi-Fi** que le PC. Adresse du PC :
+   `ipconfig` → IPv4 (ex. `192.168.0.101`). Test : ouvrir
+   `http://<IP>:8080` dans le navigateur du téléphone.
+3. Télécharger l'APK sur le téléphone et l'installer (autoriser « sources
+   inconnues »).
+4. À la connexion, vérifier le champ **Adresse du serveur**
+   (`http://<IP>:8080`) — elle est mémorisée et modifiable, donc pas besoin de
+   reconstruire l'APK si l'IP change.
+
+L'APK autorise le HTTP en clair (réseau local). Pour le serveur de la faculté,
+passer en HTTPS (voir plus bas).
+
+Vérifié sur émulateur Android (x86_64) : installation, connexion, séances,
+autorisation des notifications et planification des rappels.
+
 ## Tester sur le PC (sans téléphone)
 
 ```bash
