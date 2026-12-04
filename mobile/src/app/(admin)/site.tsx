@@ -58,7 +58,7 @@ export default function SiteScreen(): React.JSX.Element {
     try {
       await api('/api/admin/site-settings', {
         method: 'POST',
-        body: JSON.stringify(form),
+        body: form,
       });
       setSaved(true);
     } catch (e) {

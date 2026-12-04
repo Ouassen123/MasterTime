@@ -82,9 +82,9 @@ export default function ProfessorsScreen(): React.JSX.Element {
         is_active: form.is_active,
       };
       if (editing === 'new') {
-        await api('/api/admin/professors/create', { method: 'POST', body: JSON.stringify(body) });
+        await api('/api/admin/professors/create', { method: 'POST', body });
       } else {
-        await api('/api/admin/professors/update', { method: 'POST', body: JSON.stringify({ ...body, id: editing }) });
+        await api('/api/admin/professors/update', { method: 'POST', body: { ...body, id: editing } });
       }
       setMsg(t.profSaved);
       setEditing(null);

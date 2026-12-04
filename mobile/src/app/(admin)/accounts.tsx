@@ -107,7 +107,7 @@ export default function AccountsScreen(): React.JSX.Element {
     try {
       const created = await api<NewAccount[]>('/api/admin/accounts/bulk', {
         method: 'POST',
-        body: JSON.stringify({}),
+        body: {},
       });
       setBulk(created);
       await load();
@@ -125,7 +125,7 @@ export default function AccountsScreen(): React.JSX.Element {
       const login = `prof${r.prof.id}`;
       await api('/api/admin/accounts/create', {
         method: 'POST',
-        body: JSON.stringify({ professor_id: r.prof.id, login, password }),
+        body: { professor_id: r.prof.id, login, password },
       });
       setCreds((c) => ({ ...c, [r.prof.id]: { login, password } }));
       await load();
@@ -141,7 +141,7 @@ export default function AccountsScreen(): React.JSX.Element {
     try {
       const out = await api<{ password: string }>('/api/admin/accounts/reset', {
         method: 'POST',
-        body: JSON.stringify({ id: r.account!.id }),
+        body: { id: r.account!.id },
       });
       setCreds((c) => ({
         ...c,
@@ -159,7 +159,7 @@ export default function AccountsScreen(): React.JSX.Element {
     try {
       await api('/api/admin/accounts/toggle', {
         method: 'POST',
-        body: JSON.stringify({ id: r.account!.id, active: !r.account!.is_active }),
+        body: { id: r.account!.id, active: !r.account!.is_active },
       });
       await load();
     } catch (e) {
@@ -175,7 +175,7 @@ export default function AccountsScreen(): React.JSX.Element {
     try {
       await api('/api/admin/notify', {
         method: 'POST',
-        body: JSON.stringify({ professor_id: profId, message: msg.trim() }),
+        body: { professor_id: profId, message: msg.trim() },
       });
       setMsg('');
       setMsgFor(null);
