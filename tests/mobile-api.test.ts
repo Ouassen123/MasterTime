@@ -370,6 +370,71 @@ describe('API mobile admin', () => {
     expect(row.professor_id).toBeNull();
   });
 
+  it('gestion des comptes profs : liste, création, code provisoire, activation', async () => {
+    const profs = await call('GET', '/api/admin/professors', undefined, tok);
+    const p = profs.data.find((x: { full_name: string }) => x.full_name === 'Prof Mobile');
+    expect(p).toBeTruthy();
+
+    // Liste initiale : le compte prof.mob existe déjà
+    const before = await call('GET', '/api/admin/accounts', undefined, tok);
+    expect(before.status).toBe(200);
+    expect(before.data.some((a: { login: string }) => a.login === 'prof.mob')).toBe(true);
+
+    // Création en masse : aucun nouveau (le seul prof a déjà un compte)
+    const bulk = await call('POST', '/api/admin/accounts/bulk', {}, tok);
+    expect(bulk.status).toBe(200);
+    expect(bulk.data).toHaveLength(0);
+
+    // Reset → nouveau code provisoire, must_change_password = 1
+    const accId = before.data.find((a: { login: string }) => a.login === 'prof.mob').id;
+    const reset = await call('POST', '/api/admin/accounts/reset', { id: accId }, tok);
+    expect(reset.status).toBe(200);
+    expect(reset.data.password).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+    const row = db.prepare('SELECT must_change_password FROM web_professor_account WHERE id = ?').get(accId) as { must_change_password: number };
+    expect(row.must_change_password).toBe(1);
+
+    // Le code provisoire permet la connexion
+    const relog = await call('POST', '/api/prof/login', { login: 'prof.mob', password: reset.data.password, client: 'mobile' });
+    expect(relog.status).toBe(200);
+    expect(relog.data.must_change_password).toBe(true);
+
+    // Désactivation → connexion refusée ; réactivation OK
+    expect((await call('POST', '/api/admin/accounts/toggle', { id: accId, active: false }, tok)).status).toBe(200);
+    expect((await call('POST', '/api/prof/login', { login: 'prof.mob', password: reset.data.password, client: 'mobile' })).status).toBe(401);
+    expect((await call('POST', '/api/admin/accounts/toggle', { id: accId, active: true }, tok)).status).toBe(200);
+  });
+
+  it('notification directe admin → prof', async () => {
+    const profs = await call('GET', '/api/admin/professors', undefined, tok);
+    const p = profs.data.find((x: { full_name: string }) => x.full_name === 'Prof Mobile');
+    expect((await call('POST', '/api/admin/notify', { professor_id: p.id, message: '' }, tok)).status).toBe(400);
+    expect((await call('POST', '/api/admin/notify', { professor_id: p.id, message: 'Réunion demain 10h' }, tok)).status).toBe(200);
+    db.prepare("UPDATE web_professor_account SET must_change_password = 0 WHERE login = 'prof.mob'").run();
+    const profTok = await profLogin();
+    const inbox = await call('GET', '/api/prof/notifications', undefined, profTok);
+    const n = inbox.data.find((x: { kind: string }) => x.kind === 'message');
+    expect(n).toBeTruthy();
+    expect(n.body_fr).toContain('Réunion demain 10h');
+  });
+
+  it('réglages du site : lecture publique + édition admin', async () => {
+    // public, sans jeton
+    const pub = await call('GET', '/api/site-settings');
+    expect(pub.status).toBe(200);
+    expect(pub.data.site_title).toBeTruthy();
+    expect(pub.data.color_primary).toMatch(/^#/);
+
+    // édition admin
+    expect((await call('POST', '/api/admin/site-settings', { site_title: 'EDT FSJP', color_primary: '#ff0000', hack: 'x' }, tok)).status).toBe(200);
+    const after = await call('GET', '/api/site-settings');
+    expect(after.data.site_title).toBe('EDT FSJP');
+    expect(after.data.color_primary).toBe('#ff0000');
+    expect(after.data.hack).toBeUndefined();
+
+    // sans jeton admin → 401
+    expect((await call('GET', '/api/admin/site-settings')).status).toBe(401);
+  });
+
   it('anti brute-force admin', async () => {
     for (let i = 0; i < 8; i++) await call('POST', '/api/admin/login', { login: 'inconnu', password: 'x' });
     expect((await call('POST', '/api/admin/login', { login: 'inconnu', password: 'x' })).status).toBe(429);

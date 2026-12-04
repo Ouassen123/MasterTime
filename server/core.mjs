@@ -485,6 +485,36 @@ export function createHandler({ dbPath, publicDir = DEFAULT_PUBLIC, adminOps = n
       return out(ops.addProfessorNote(db, Number(b.professor_id),
         b.rating == null || b.rating === '' ? null : Number(b.rating), String(b.note ?? '')));
     }
+    if (p === '/api/admin/accounts' && req.method === 'GET') {
+      return out(ops.listPortalAccounts(db));
+    }
+    if (p === '/api/admin/accounts/bulk' && req.method === 'POST') {
+      return out(ops.createAccountsForAllProfessors(db));
+    }
+    if (p === '/api/admin/accounts/create' && req.method === 'POST') {
+      const b = await readBody(req);
+      return out(ops.createPortalAccount(db, Number(b.professor_id),
+        String(b.login ?? ''), String(b.password ?? '')));
+    }
+    if (p === '/api/admin/accounts/reset' && req.method === 'POST') {
+      const b = await readBody(req);
+      return out(ops.resetPortalPasswordToDefault(db, Number(b.id)));
+    }
+    if (p === '/api/admin/accounts/toggle' && req.method === 'POST') {
+      const b = await readBody(req);
+      return out(ops.setPortalAccountActive(db, Number(b.id), b.active !== false));
+    }
+    if (p === '/api/admin/notify' && req.method === 'POST') {
+      const b = await readBody(req);
+      return out(ops.notifyProfessor(db, Number(b.professor_id), String(b.message ?? '')));
+    }
+    if (p === '/api/admin/site-settings' && req.method === 'GET') {
+      return out(ops.getSiteSettings(db));
+    }
+    if (p === '/api/admin/site-settings' && req.method === 'POST') {
+      const b = await readBody(req);
+      return out(ops.updateSiteSettings(db, b));
+    }
     return json(res, 404, { error: 'Introuvable' });
   }
 
@@ -517,6 +547,11 @@ export function createHandler({ dbPath, publicDir = DEFAULT_PUBLIC, adminOps = n
            WHERE m.status = 'ACTIF'
            ORDER BY m.name`,
         ));
+      }
+
+      if (p === '/api/site-settings' && req.method === 'GET') {
+        const rows = q('SELECT key, value FROM site_setting');
+        return json(res, 200, Object.fromEntries(rows.map((r) => [r.key, r.value])));
       }
 
       if (p === '/api/edt' && req.method === 'GET') {

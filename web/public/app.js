@@ -63,12 +63,38 @@ const MT = (() => {
     setInterval(ping, 30000);
   }
 
+  // Réglages du site (textes + couleurs) — éditables par l'admin.
+  async function applySite() {
+    try {
+      const s = await api('/api/site-settings');
+      if (s.site_title) {
+        document.querySelectorAll('[data-site-title]').forEach((el) => { el.textContent = s.site_title; });
+        if (s.site_subtitle) document.title = `${s.site_title} — ${s.site_subtitle}`;
+        else document.title = s.site_title;
+      }
+      if (s.site_subtitle) {
+        document.querySelectorAll('[data-site-subtitle]').forEach((el) => { el.textContent = s.site_subtitle; });
+      }
+      if (s.footer_text) {
+        document.querySelectorAll('[data-footer-text]').forEach((el) => { el.textContent = s.footer_text; });
+      }
+      if (/^#[0-9a-fA-F]{3,8}$/.test(s.color_primary || '')) {
+        document.documentElement.style.setProperty('--blue', s.color_primary);
+      }
+      if (/^#[0-9a-fA-F]{3,8}$/.test(s.color_header || '')) {
+        document.documentElement.style.setProperty('--navy', s.color_header);
+      }
+    } catch {
+      // réglages indisponibles : valeurs par défaut conservées
+    }
+  }
+
   function header(active) {
     return `
       <img src="/assets/logo.png" alt="FSJP Tanger" onerror="this.style.display='none'">
       <div class="titles">
-        <h1>Emplois du temps — Masters</h1>
-        <p>Faculté des Sciences Juridiques et Politiques — Tanger</p>
+        <h1 data-site-title>Emplois du temps — Masters</h1>
+        <p data-site-subtitle>Faculté des Sciences Juridiques et Politiques — Tanger</p>
       </div>
       <nav>
         <a href="/" ${active === 'home' ? 'style="background:rgba(255,255,255,.3)"' : ''}>الرئيسية</a>
@@ -77,5 +103,5 @@ const MT = (() => {
       </nav>`;
   }
 
-  return { api, hm, DAYS, fmtDay, AR_DAYS, fmtDayAr, arRoom, mondayOf, addDays, today, heartbeat, header };
+  return { api, hm, DAYS, fmtDay, AR_DAYS, fmtDayAr, arRoom, mondayOf, addDays, today, heartbeat, header, applySite };
 })();

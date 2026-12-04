@@ -197,3 +197,26 @@ export interface ProfessorBrief {
   nb_notes: number;
   avg_rating: number | null;
 }
+
+export interface PortalAccount {
+  id: number;
+  professor_id: number;
+  professor_name: string;
+  login: string;
+  is_active: number;
+  created_at: string;
+}
+
+export interface NewAccount {
+  professor_name: string;
+  login: string;
+  password: string;
+}
+
+export interface SiteSettings {
+  site_title: string;
+  site_subtitle: string;
+  footer_text: string;
+  color_primary: string;
+  color_header: string;
+}

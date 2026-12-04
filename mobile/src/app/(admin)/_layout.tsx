@@ -22,6 +22,8 @@ export default function AdminTabsLayout(): React.JSX.Element {
       <Tabs.Screen name="requests" options={{ title: t.tabRequestsAdmin, tabBarIcon: icon('swap-horizontal') }} />
       <Tabs.Screen name="announcements" options={{ title: t.tabAnnouncements, tabBarIcon: icon('megaphone') }} />
       <Tabs.Screen name="professors" options={{ title: t.tabProfs, tabBarIcon: icon('people') }} />
+      <Tabs.Screen name="accounts" options={{ title: t.tabAccounts, tabBarIcon: icon('key') }} />
+      <Tabs.Screen name="site" options={{ title: t.tabSite, tabBarIcon: icon('globe') }} />
       <Tabs.Screen name="inbox" options={{ title: t.tabInbox, tabBarIcon: icon('notifications') }} />
       <Tabs.Screen name="settings" options={{ title: t.tabSettings, tabBarIcon: icon('settings') }} />
     </Tabs>

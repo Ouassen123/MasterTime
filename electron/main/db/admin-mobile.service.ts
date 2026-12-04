@@ -154,3 +154,68 @@ export function addProfessorNote(
   );
   return apiOk(null);
 }
+
+// --- Notification directe admin → professeur ---------------------------------
+
+/** Envoie une notification (boîte + push) à un professeur. */
+export function notifyProfessor(
+  db: DatabaseSync,
+  professorId: number,
+  message: string,
+): ApiResult<null> {
+  const prof = db
+    .prepare('SELECT id FROM professor WHERE id = ?')
+    .get(professorId);
+  if (!prof) return apiErr('Professeur introuvable.');
+  const text = message.trim().slice(0, 1000);
+  if (!text) return apiErr('Message vide.');
+  db.prepare(
+    `INSERT INTO app_notification
+       (professor_id, audience, kind, title_fr, title_ar, body_fr, body_ar)
+     VALUES (?, 'prof', 'message', ?, ?, ?, ?)`,
+  ).run(
+    professorId,
+    'Message de l’administration',
+    'رسالة من الإدارة',
+    text,
+    text,
+  );
+  return apiOk(null);
+}
+
+// --- Réglages du site public (textes + couleurs) ------------------------------
+
+const SITE_KEYS = [
+  'site_title',
+  'site_subtitle',
+  'footer_text',
+  'color_primary',
+  'color_header',
+] as const;
+
+export function getSiteSettings(db: DatabaseSync): ApiResult<Record<string, string>> {
+  const rows = db.prepare('SELECT key, value FROM site_setting').all() as unknown as {
+    key: string;
+    value: string;
+  }[];
+  return apiOk(Object.fromEntries(rows.map((r) => [r.key, r.value])));
+}
+
+export function updateSiteSettings(
+  db: DatabaseSync,
+  input: Record<string, unknown>,
+): ApiResult<null> {
+  const upd = db.prepare('UPDATE site_setting SET value = ? WHERE key = ?');
+  db.exec('BEGIN');
+  try {
+    for (const k of SITE_KEYS) {
+      const v = input[k];
+      if (typeof v === 'string') upd.run(v.trim().slice(0, 200), k);
+    }
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    return apiErr(`Enregistrement impossible : ${(e as Error).message}`);
+  }
+  return apiOk(null);
+}

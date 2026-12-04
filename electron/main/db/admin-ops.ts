@@ -6,16 +6,24 @@
  */
 export {
   approvePortalRequest,
+  createAccountsForAllProfessors,
+  createPortalAccount,
   createPortalAnnouncement,
   deletePortalAnnouncement,
+  listPortalAccounts,
   listPortalAnnouncements,
   listPortalRequests,
   rejectPortalRequest,
+  resetPortalPasswordToDefault,
   setAnnouncementActive,
+  setPortalAccountActive,
   updatePortalAnnouncement,
 } from './web-portal.service';
 export {
   addProfessorNote,
+  getSiteSettings,
   listProfessorNotes,
   listProfessorsBrief,
+  notifyProfessor,
+  updateSiteSettings,
 } from './admin-mobile.service';

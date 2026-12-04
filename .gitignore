@@ -10,3 +10,4 @@ backups/
 release/
 capture_tmp/
 server/admin-ops.mjs
+.tools/

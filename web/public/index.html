@@ -55,11 +55,12 @@
     </div>
   </main>
   <footer>
-    MasterTime Tanger — FSJP · <span data-online>–</span> متصل حاليا
+    <span data-footer-text>MasterTime Tanger — FSJP</span> · <span data-online>–</span> متصل حاليا
   </footer>
   <script src="/app.js"></script>
   <script>
     document.getElementById('hd').innerHTML = MT.header('home');
+    MT.applySite();
     MT.heartbeat();
 
     // Avis : arabe en premier, version française en dessous

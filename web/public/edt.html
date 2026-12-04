@@ -63,10 +63,11 @@
       <div id="grid"><p class="muted">اختر ماستر…</p></div>
     </div>
   </main>
-  <footer>MasterTime Tanger — FSJP · <span data-online>–</span> متصل</footer>
+  <footer><span data-footer-text>MasterTime Tanger — FSJP</span> · <span data-online>–</span> متصل</footer>
   <script src="/app.js"></script>
   <script>
     document.getElementById('hd').innerHTML = MT.header('edt');
+    MT.applySite();
     MT.heartbeat();
 
     const AR_SEM = { 1: 'الأول', 2: 'الثاني', 3: 'الثالث', 4: 'الرابع' };

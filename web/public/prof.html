@@ -79,10 +79,11 @@
   </main>
   <div id="toast" style="position:fixed; bottom:18px; left:50%; transform:translateX(-50%);
     background:#0f766e; color:#fff; padding:10px 20px; border-radius:10px; display:none; z-index:50"></div>
-  <footer>MasterTime Tanger — FSJP</footer>
+  <footer><span data-footer-text>MasterTime Tanger — FSJP</span></footer>
   <script src="/app.js"></script>
   <script>
     document.getElementById('hd').innerHTML = MT.header('prof');
+    MT.applySite();
     MT.heartbeat();
 
     let me = null;
