@@ -43,3 +43,11 @@ nsis:
   # Langue de l'interface de l'installateur (format xx_XX → MUI_LANGUAGE).
   installerLanguages:
     - fr_FR
+
+# Auto-update : les builds packagés interrogent les releases GitHub
+# (latest.yml publié par electron-builder --publish).
+publish:
+  provider: github
+  owner: Ouassen123
+  repo: MasterTime
+  releaseType: release

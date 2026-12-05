@@ -47,11 +47,19 @@ jobs:
       - name: Compilation de l'APK
         env:
           EXPO_PUBLIC_API_URL: ${{ inputs.api_url }}
+          # Numéro de build embarqué dans le bundle JS : l'app le compare au
+          # version.json de la release pour proposer la mise à jour en un tap.
+          EXPO_PUBLIC_BUILD_STAMP: ${{ github.run_number }}
         working-directory: mobile/android
         run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64
 
       - name: Renommer l'APK
         run: cp android/app/build/outputs/apk/release/app-release.apk MasterTime-Tanger-mobile.apk
+
+      - name: version.json (détection de mise à jour)
+        run: |
+          printf '{"build": %s, "apk_url": "https://github.com/%s/releases/download/mobile-latest/MasterTime-Tanger-mobile.apk"}\n' \
+            "${{ github.run_number }}" "$GITHUB_REPOSITORY" > version.json
 
       - uses: actions/upload-artifact@v4
         with:
@@ -64,7 +72,7 @@ jobs:
           API_URL: ${{ inputs.api_url }}
         run: |
           gh release delete mobile-latest --cleanup-tag --yes --repo "$GITHUB_REPOSITORY" || true
-          gh release create mobile-latest MasterTime-Tanger-mobile.apk \
+          gh release create mobile-latest MasterTime-Tanger-mobile.apk version.json \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "App mobile (APK) — dernière version" \
             --notes "APK Android de test. Backend par défaut : $API_URL (modifiable sur l'écran de connexion). Installer en autorisant les sources inconnues."

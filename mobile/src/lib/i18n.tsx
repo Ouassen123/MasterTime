@@ -167,6 +167,8 @@ const ar = {
   setPassword: "رمز",
   passwordPlaceholder: "رمز جديد (6 أحرف على الأقل)…",
   viewNotes: "الملاحظات",
+  updateAvailable: "تحديث جديد متوفر",
+  updateHint: "اضغط للتحميل — يُثبَّت فوق النسخة الحالية دون فقدان بياناتك",
   noteSuggestionsLabel: "اقتراحات جاهزة",
   noteSuggestions: [
     "أستاذ ملتزم بالمواعيد",
@@ -338,6 +340,8 @@ const fr: typeof ar = {
   setPassword: "Code",
   passwordPlaceholder: "Nouveau code (6 caractères min)…",
   viewNotes: "Avis",
+  updateAvailable: "Nouvelle version disponible",
+  updateHint: "Touchez pour télécharger — s'installe par-dessus, rien n'est perdu",
   noteSuggestionsLabel: "Suggestions prêtes",
   noteSuggestions: [
     "Ponctuel et assidu",

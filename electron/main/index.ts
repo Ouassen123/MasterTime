@@ -5,6 +5,7 @@
  * au renderer via `api.dbStatus()` (état bloquant affiché par l'UI).
  */
 import { app, BrowserWindow, ipcMain } from 'electron';
+import updaterPkg from 'electron-updater';
 import path from 'node:path';
 import fs from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
@@ -16,6 +17,8 @@ import { ensureProfiles } from './db/profile.service';
 import { registerIpcHandlers } from './ipc';
 import { startWebServer } from './webserver.service';
 import type { AppInfo } from '../../shared/types';
+
+const { autoUpdater } = updaterPkg;
 
 let db: DatabaseSync | null = null;
 let dbPath = '';
@@ -179,6 +182,15 @@ app.whenReady().then(() => {
   }
 
   createWindow();
+
+  // Mise à jour auto (releases GitHub) : téléchargement silencieux,
+  // proposée au prochain redémarrage. Uniquement en build packagé.
+  if (app.isPackaged) {
+    autoUpdater.autoDownload = true;
+    autoUpdater.checkForUpdatesAndNotify().catch((err) =>
+      console.error('[update] Vérification impossible :', err),
+    );
+  }
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

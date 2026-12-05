@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Btn, Card, Chip, Field, PwdField, Screen, T, colors } from '@/components/ui';
+import { UpdateBanner } from '@/components/UpdateBanner';
 import { ApiError, getRole, getServerUrl, type Role } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useI18n } from '@/lib/i18n';
@@ -72,6 +73,7 @@ export default function LoginScreen(): React.JSX.Element {
               <PwdField label={t.password} value={pwd} onChangeText={setPwd} onSubmitEditing={() => void submit()} />
               {err ? <T style={{ color: colors.danger, marginBottom: 10 }}>{err}</T> : null}
               <Btn label={t.signIn} onPress={() => void submit()} busy={busy} disabled={!url || !id || !pwd} />
+              <UpdateBanner />
             </Card>
           </ScrollView>
         </KeyboardAvoidingView>
