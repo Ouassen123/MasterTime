@@ -265,3 +265,31 @@ export function updateSiteSettings(
   }
   return apiOk(null);
 }
+
+// --- Appareils enregistrés (version de l'app par téléphone) -------------------
+
+export interface DeviceRow {
+  device_id: string;
+  professor_name: string | null;
+  role: string;
+  platform: string;
+  app_version: string;
+  build_stamp: number;
+  last_seen_at: string;
+  created_at: string;
+}
+
+export function listDevices(db: DatabaseSync): ApiResult<DeviceRow[]> {
+  return apiOk(
+    db
+      .prepare(
+        `SELECT d.device_id, p.full_name AS professor_name, d.role, d.platform,
+                d.app_version, d.build_stamp, d.last_seen_at, d.created_at
+         FROM device d
+         LEFT JOIN professor p ON p.id = d.professor_id
+         ORDER BY d.last_seen_at DESC`,
+      )
+      .all() as unknown as DeviceRow[],
+  );
+}
+

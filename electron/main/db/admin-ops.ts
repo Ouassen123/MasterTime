@@ -25,6 +25,7 @@ export {
   createProfessorPortal,
   getProfessorPortal,
   getSiteSettings,
+  listDevices,
   listProfessorNotes,
   listProfessorsBrief,
   notifyProfessor,

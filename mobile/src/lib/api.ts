@@ -217,6 +217,17 @@ export interface NewAccount {
   password: string;
 }
 
+export interface DeviceRow {
+  device_id: string;
+  professor_name: string | null;
+  role: string;
+  platform: string;
+  app_version: string;
+  build_stamp: number;
+  last_seen_at: string;
+  created_at: string;
+}
+
 export interface SiteSettings {
   site_title: string;
   site_subtitle: string;

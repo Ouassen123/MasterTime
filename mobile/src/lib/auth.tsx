@@ -12,6 +12,7 @@ import {
   type Role,
 } from './api';
 import { useI18n } from './i18n';
+import { registerDevice } from './device';
 import { clearReminders, registerPush, syncReminders } from './notifications';
 
 type Status = 'loading' | 'out' | 'in';
@@ -48,6 +49,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
         setMe(null);
         await setLocale(profile.locale);
         setStatus('in');
+        void registerDevice('admin');
         if (!profile.must_change_password) void registerPush('admin');
       } else {
         const profile = await api<Me>('/api/prof/me');
@@ -55,6 +57,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
         setAdminMe(null);
         await setLocale(profile.locale);
         setStatus('in');
+        void registerDevice('prof');
         if (!profile.must_change_password) {
           void registerPush('prof');
           void syncReminders(profile.locale).catch(() => undefined);

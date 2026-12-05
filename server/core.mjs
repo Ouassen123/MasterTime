@@ -418,11 +418,28 @@ export function createHandler({ dbPath, publicDir = DEFAULT_PUBLIC, adminOps = n
         return json(res, 400, { error: 'Jeton push invalide' });
       }
       run(
-        `INSERT INTO push_token (token, professor_id, role, platform)
-         VALUES (?, NULL, 'admin', ?)
+        `INSERT INTO push_token (token, professor_id, role, platform, app_version, build_stamp)
+         VALUES (?, NULL, 'admin', ?, ?, ?)
          ON CONFLICT(token) DO UPDATE SET professor_id = NULL, role = 'admin',
-           platform = excluded.platform, last_seen_at = datetime('now')`,
+           platform = excluded.platform, app_version = excluded.app_version,
+           build_stamp = excluded.build_stamp, last_seen_at = datetime('now')`,
         tok, String(b.platform ?? '').slice(0, 20),
+        String(b.app_version ?? '').slice(0, 20), Number(b.build_stamp) || 0,
+      );
+      return json(res, 200, { ok: true });
+    }
+    if (p === '/api/admin/device' && req.method === 'POST') {
+      const b = await readBody(req);
+      const did = String(b.device_id ?? '').slice(0, 64);
+      if (did.length < 8) return json(res, 400, { error: 'Appareil invalide' });
+      run(
+        `INSERT INTO device (device_id, professor_id, role, platform, app_version, build_stamp)
+         VALUES (?, NULL, 'admin', ?, ?, ?)
+         ON CONFLICT(device_id) DO UPDATE SET professor_id = NULL, role = 'admin',
+           platform = excluded.platform, app_version = excluded.app_version,
+           build_stamp = excluded.build_stamp, last_seen_at = datetime('now')`,
+        did, String(b.platform ?? '').slice(0, 20),
+        String(b.app_version ?? '').slice(0, 20), Number(b.build_stamp) || 0,
       );
       return json(res, 200, { ok: true });
     }
@@ -503,6 +520,9 @@ export function createHandler({ dbPath, publicDir = DEFAULT_PUBLIC, adminOps = n
         phone: b.phone ?? null,
         is_active: b.is_active !== false,
       }));
+    }
+    if (p === '/api/admin/devices' && req.method === 'GET') {
+      return out(ops.listDevices(db));
     }
     if (p === '/api/admin/notes' && req.method === 'GET') {
       return out(ops.listProfessorNotes(db, Number(url.searchParams.get('professor_id'))));
@@ -799,11 +819,30 @@ export function createHandler({ dbPath, publicDir = DEFAULT_PUBLIC, adminOps = n
             return json(res, 400, { error: 'Jeton push invalide' });
           }
           run(
-            `INSERT INTO push_token (token, professor_id, role, platform)
-             VALUES (?, ?, 'prof', ?)
+            `INSERT INTO push_token (token, professor_id, role, platform, app_version, build_stamp)
+             VALUES (?, ?, 'prof', ?, ?, ?)
              ON CONFLICT(token) DO UPDATE SET professor_id = excluded.professor_id,
-               platform = excluded.platform, last_seen_at = datetime('now')`,
+               platform = excluded.platform, app_version = excluded.app_version,
+               build_stamp = excluded.build_stamp, last_seen_at = datetime('now')`,
             tok, prof.id, String(b.platform ?? '').slice(0, 20),
+            String(b.app_version ?? '').slice(0, 20), Number(b.build_stamp) || 0,
+          );
+          return json(res, 200, { ok: true });
+        }
+
+        if (p === '/api/prof/device' && req.method === 'POST') {
+          const b = await readBody(req);
+          const did = String(b.device_id ?? '').slice(0, 64);
+          if (did.length < 8) return json(res, 400, { error: 'Appareil invalide' });
+          run(
+            `INSERT INTO device (device_id, professor_id, role, platform, app_version, build_stamp)
+             VALUES (?, ?, 'prof', ?, ?, ?)
+             ON CONFLICT(device_id) DO UPDATE SET professor_id = excluded.professor_id,
+               role = 'prof', platform = excluded.platform,
+               app_version = excluded.app_version,
+               build_stamp = excluded.build_stamp, last_seen_at = datetime('now')`,
+            did, prof.id, String(b.platform ?? '').slice(0, 20),
+            String(b.app_version ?? '').slice(0, 20), Number(b.build_stamp) || 0,
           );
           return json(res, 200, { ok: true });
         }
