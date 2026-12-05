@@ -527,6 +527,10 @@ export function createHandler({ dbPath, publicDir = DEFAULT_PUBLIC, adminOps = n
       const b = await readBody(req);
       return out(ops.resetPortalPasswordToDefault(db, Number(b.id)));
     }
+    if (p === '/api/admin/accounts/password' && req.method === 'POST') {
+      const b = await readBody(req);
+      return out(ops.resetPortalPassword(db, Number(b.id), String(b.password ?? '')));
+    }
     if (p === '/api/admin/accounts/toggle' && req.method === 'POST') {
       const b = await readBody(req);
       return out(ops.setPortalAccountActive(db, Number(b.id), b.active !== false));

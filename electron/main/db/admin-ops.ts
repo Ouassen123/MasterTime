@@ -14,6 +14,7 @@ export {
   listPortalAnnouncements,
   listPortalRequests,
   rejectPortalRequest,
+  resetPortalPassword,
   resetPortalPasswordToDefault,
   setAnnouncementActive,
   setPortalAccountActive,

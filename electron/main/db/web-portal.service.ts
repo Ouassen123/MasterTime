@@ -71,7 +71,13 @@ export function listPortalAccounts(
     db
       .prepare(
         `SELECT a.id, a.professor_id, p.full_name AS professor_name,
-                a.login, a.is_active, a.created_at
+                a.login, a.is_active, a.created_at, a.must_change_password,
+                (SELECT MAX(s.last_seen_at) FROM web_session s
+                  WHERE s.professor_id = a.professor_id
+                    AND s.expires_at > datetime('now')) AS last_seen_at,
+                (SELECT COUNT(*) FROM professor_note n WHERE n.professor_id = a.professor_id) AS nb_notes,
+                (SELECT ROUND(AVG(n.rating), 1) FROM professor_note n
+                  WHERE n.professor_id = a.professor_id AND n.rating IS NOT NULL) AS avg_rating
          FROM web_professor_account a
          JOIN professor p ON p.id = a.professor_id
          ORDER BY p.full_name`,
@@ -130,8 +136,8 @@ export function createAccountsForAllProfessors(
   const profs = db
     .prepare(
       `SELECT p.id, p.full_name FROM professor p
-       WHERE NOT EXISTS (SELECT 1 FROM web_professor_account a WHERE a.professor_id = p.id)
-         AND EXISTS (SELECT 1 FROM master_module mm WHERE mm.professor_id = p.id)
+       WHERE p.is_active = 1
+         AND NOT EXISTS (SELECT 1 FROM web_professor_account a WHERE a.professor_id = p.id)
        ORDER BY p.full_name`,
     )
     .all() as unknown as { id: number; full_name: string }[];

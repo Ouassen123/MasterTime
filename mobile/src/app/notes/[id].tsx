@@ -58,6 +58,17 @@ export default function ProfessorNotesScreen(): React.JSX.Element {
               <Chip key={n} label={`${n} ★`} color={colors.gold} selected={rating === n} onPress={() => setRating(rating === n ? null : n)} />
             ))}
           </View>
+          <T muted size={13} style={{ marginBottom: 4 }}>{t.noteSuggestionsLabel}</T>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
+            {t.noteSuggestions.map((s) => (
+              <Chip
+                key={s}
+                label={s}
+                color={colors.ink}
+                onPress={() => setText((cur) => (cur.trim() ? `${cur.trim()} — ${s}` : s))}
+              />
+            ))}
+          </View>
           <Field label={t.noteText} value={text} onChangeText={setText} multiline style={{ minHeight: 80 }} autoCapitalize="sentences" />
           {err ? <T style={{ color: colors.danger, marginBottom: 8 }}>{err}</T> : null}
           <Btn label={t.save} onPress={() => void add()} busy={busy} disabled={rating == null && !text.trim()} />

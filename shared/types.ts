@@ -1777,6 +1777,11 @@ export interface PortalAccountRow {
   login: string;
   is_active: number;
   created_at: string;
+  must_change_password: number;
+  /** Dernière activité du prof sur le portail (sessions non expirées), null si jamais connecté. */
+  last_seen_at: string | null;
+  nb_notes: number;
+  avg_rating: number | null;
 }
 
 export interface PortalComplaintRow {

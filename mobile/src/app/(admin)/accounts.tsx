@@ -3,7 +3,7 @@
  * code provisoire à régénérer, activation, message direct, partage WhatsApp.
  */
 import * as Linking from 'expo-linking';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import {
   Platform,
@@ -68,6 +68,9 @@ export default function AccountsScreen(): React.JSX.Element {
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState<number | 'bulk' | null>(null);
   const [sentTo, setSentTo] = useState<number | null>(null);
+  const [pwdFor, setPwdFor] = useState<number | null>(null);
+  const [pwd, setPwd] = useState('');
+  const router = useRouter();
 
   const load = useCallback(async (): Promise<void> => {
     setLoading(true);
@@ -187,7 +190,42 @@ export default function AccountsScreen(): React.JSX.Element {
     }
   };
 
+  const setPassword = async (r: Row): Promise<void> => {
+    if (pwd.trim().length < 6) return;
+    setBusy(r.prof.id);
+    setErr('');
+    try {
+      await api('/api/admin/accounts/password', {
+        method: 'POST',
+        body: { id: r.account!.id, password: pwd.trim() },
+      });
+      setCreds((c) => ({
+        ...c,
+        [r.prof.id]: { login: r.account!.login, password: pwd.trim() },
+      }));
+      setPwdFor(null);
+      setPwd('');
+      await load();
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const cred = (id: number) => creds[id];
+
+  /** Présence : session vue il y a < 3 min → en ligne, sinon « il y a… ». */
+  const ago = (iso: string | null): { online: boolean; label: string } => {
+    if (!iso) return { online: false, label: t.neverConnected };
+    const ms = Date.now() - new Date(`${iso.replace(' ', 'T')}Z`).getTime();
+    const min = Math.max(0, Math.floor(ms / 60000));
+    if (min < 3) return { online: true, label: t.onlineNow };
+    if (min < 60) return { online: false, label: `${t.lastSeenPrefix} ${min} ${t.unitMin}` };
+    const h = Math.floor(min / 60);
+    if (h < 24) return { online: false, label: `${t.lastSeenPrefix} ${h} ${t.unitHour}` };
+    return { online: false, label: `${t.lastSeenPrefix} ${Math.floor(h / 24)} ${t.unitDay}` };
+  };
 
   return (
     <Screen>
@@ -269,6 +307,27 @@ export default function AccountsScreen(): React.JSX.Element {
                 )}
               </View>
 
+              {r.account && (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 }}>
+                  {(() => {
+                    const s = ago(r.account!.last_seen_at);
+                    return (
+                      <T size={12} style={{ color: s.online ? colors.ok : colors.muted }}>
+                        {s.online ? `● ${s.label}` : `○ ${s.label}`}
+                      </T>
+                    );
+                  })()}
+                  {r.account.must_change_password === 1 && (
+                    <T size={11} muted>· {t.provisionalFlag}</T>
+                  )}
+                  {r.account.nb_notes > 0 && (
+                    <T size={11} style={{ color: colors.gold }}>
+                      · ★{r.account.avg_rating ?? '—'} ({r.account.nb_notes})
+                    </T>
+                  )}
+                </View>
+              )}
+
               {c && (
                 <View
                   style={{
@@ -328,8 +387,28 @@ export default function AccountsScreen(): React.JSX.Element {
                       busy={busy === r.prof.id}
                       onPress={() => void toggle(r)}
                     />
+                    <Btn
+                      small
+                      kind="ghost"
+                      label={`🔑 ${t.setPassword}`}
+                      onPress={() => {
+                        setPwdFor(pwdFor === r.prof.id ? null : r.prof.id);
+                        setPwd('');
+                      }}
+                    />
                   </>
                 )}
+                <Btn
+                  small
+                  kind="ghost"
+                  label={`⭐ ${t.viewNotes}`}
+                  onPress={() =>
+                    router.push({
+                      pathname: '/notes/[id]',
+                      params: { id: String(r.prof.id), name: r.prof.full_name },
+                    })
+                  }
+                />
                 <Btn
                   small
                   kind="ghost"
@@ -340,6 +419,25 @@ export default function AccountsScreen(): React.JSX.Element {
                   }}
                 />
               </View>
+
+              {pwdFor === r.prof.id && r.account && (
+                <View style={{ marginTop: 8 }}>
+                  <Field
+                    label=""
+                    placeholder={t.passwordPlaceholder}
+                    value={pwd}
+                    onChangeText={setPwd}
+                    autoCapitalize="none"
+                  />
+                  <Btn
+                    small
+                    label={t.save}
+                    busy={busy === r.prof.id}
+                    disabled={pwd.trim().length < 6}
+                    onPress={() => void setPassword(r)}
+                  />
+                </View>
+              )}
 
               {msgFor === r.prof.id && (
                 <View style={{ marginTop: 8 }}>
