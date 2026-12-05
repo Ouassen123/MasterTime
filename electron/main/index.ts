@@ -185,7 +185,10 @@ app.whenReady().then(() => {
 
   // Mise à jour auto (releases GitHub) : téléchargement silencieux,
   // proposée au prochain redémarrage. Uniquement en build packagé.
+  // MT_UPDATE_URL permet de tester contre un serveur local (provider generic).
   if (app.isPackaged) {
+    const feed = process.env.MT_UPDATE_URL;
+    if (feed) autoUpdater.setFeedURL({ provider: 'generic', url: feed });
     autoUpdater.autoDownload = true;
     autoUpdater.checkForUpdatesAndNotify().catch((err) =>
       console.error('[update] Vérification impossible :', err),
