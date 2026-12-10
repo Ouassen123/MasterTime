@@ -32,3 +32,9 @@ export {
   updateProfessorPortal,
   updateSiteSettings,
 } from './admin-mobile.service';
+export {
+  adminSessionCreate,
+  adminSessionDelete,
+  adminSessionMove,
+  adminSessionStatus,
+} from './session-admin.service';

@@ -8,6 +8,7 @@
  * et la garde BR-10 vivent dans `session-edit.service`.
  */
 import { ipcMain } from 'electron';
+import type { DatabaseSync } from 'node:sqlite';
 import type {
   PlacementQuery,
   SessionCreateInput,
@@ -21,7 +22,15 @@ import {
   buildWeekSheetHtml,
 } from '../db/attendance-sheet.service';
 import { checkSessionPlacement } from '../db/conflict.service';
+import { get } from '../db/connection';
 import { isValidIsoDate } from '../db/date';
+import {
+  pushSessionCreate,
+  pushSessionDelete,
+  pushSessionMove,
+  pushSessionStatus,
+  type SessionMatch,
+} from '../db/portal-sync.service';
 import {
   changeSessionStatus,
   createSession,
@@ -38,6 +47,19 @@ function isIdArray(v: unknown): v is number[] {
   return Array.isArray(v) && v.every(isId);
 }
 
+/**
+ * Créneau courant de la séance — sert de « match » pour rejouer la
+ * mutation sur la base du portail cloud (les ids peuvent diverger).
+ */
+function matchOf(db: DatabaseSync, id: number): SessionMatch | undefined {
+  return get<SessionMatch>(
+    db,
+    `SELECT master_module_id, date, start_min, room_id
+     FROM session WHERE id = ?`,
+    id,
+  );
+}
+
 export function registerSessionHandlers(getDb: DbGetter): void {
   ipcMain.handle('sessions:checkPlacement', (_e, query: unknown) =>
     !isObject(query) ||
@@ -48,42 +70,58 @@ export function registerSessionHandlers(getDb: DbGetter): void {
         ),
   );
 
-  ipcMain.handle('sessions:create', (_e, input: unknown) =>
-    !isObject(input)
-      ? apiErr('Paramètres invalides.')
-      : guard(getDb, (db) =>
-          createSession(
-            db,
-            currentUserId(db),
-            input as unknown as SessionCreateInput,
-          ),
-        ),
-  );
+  /**
+   * Après chaque mutation confirmée localement, la même opération est
+   * rejouée sur le portail cloud (`portal-sync`) pour l'app mobile et le
+   * site public. Échec de push = champ `portal.error` dans le résultat —
+   * l'écriture locale (déjà committée) n'est jamais annulée.
+   */
+  ipcMain.handle('sessions:create', async (_e, input: unknown) => {
+    if (!isObject(input)) return apiErr('Paramètres invalides.');
+    const createInput = input as unknown as SessionCreateInput;
+    const res = guard(getDb, (db) =>
+      createSession(db, currentUserId(db), createInput),
+    );
+    if (!res.ok) return res;
+    const db = getDb();
+    const portal = db
+      ? await pushSessionCreate(db, createInput)
+      : undefined;
+    return { ok: true, data: { ...res.data, portal } };
+  });
 
-  ipcMain.handle('sessions:move', (_e, id: unknown, input: unknown) =>
-    !isId(id) || !isObject(input)
-      ? apiErr('Paramètres invalides.')
-      : guard(getDb, (db) =>
-          moveSession(
-            db,
-            currentUserId(db),
-            id,
-            input as unknown as SessionMoveInput,
-          ),
-        ),
-  );
+  ipcMain.handle('sessions:move', async (_e, id: unknown, input: unknown) => {
+    if (!isId(id) || !isObject(input)) return apiErr('Paramètres invalides.');
+    const moveInput = input as unknown as SessionMoveInput;
+    const db = getDb();
+    const match = db ? matchOf(db, id) : undefined;
+    const res = guard(getDb, (db2) =>
+      moveSession(db2, currentUserId(db2), id, moveInput),
+    );
+    if (!res.ok) return res;
+    const portal =
+      db && match ? await pushSessionMove(db, match, moveInput) : undefined;
+    return { ok: true, data: { ...res.data, portal } };
+  });
 
-  ipcMain.handle('sessions:setStatus', (_e, id: unknown, input: unknown) =>
-    !isId(id) || !isObject(input)
-      ? apiErr('Paramètres invalides.')
-      : guard(getDb, (db) =>
-          changeSessionStatus(
-            db,
-            currentUserId(db),
-            id,
-            input as unknown as SessionStatusInput,
-          ),
-        ),
+  ipcMain.handle(
+    'sessions:setStatus',
+    async (_e, id: unknown, input: unknown) => {
+      if (!isId(id) || !isObject(input))
+        return apiErr('Paramètres invalides.');
+      const statusInput = input as unknown as SessionStatusInput;
+      const db = getDb();
+      const match = db ? matchOf(db, id) : undefined;
+      const res = guard(getDb, (db2) =>
+        changeSessionStatus(db2, currentUserId(db2), id, statusInput),
+      );
+      if (!res.ok) return res;
+      const portal =
+        db && match
+          ? await pushSessionStatus(db, match, statusInput)
+          : undefined;
+      return { ok: true, data: { ...res.data, portal } };
+    },
   );
 
   ipcMain.handle('sessions:setGroups', (_e, id: unknown, groupIds: unknown) =>
@@ -94,11 +132,17 @@ export function registerSessionHandlers(getDb: DbGetter): void {
         ),
   );
 
-  ipcMain.handle('sessions:remove', (_e, id: unknown) =>
-    !isId(id)
-      ? apiErr('Paramètre invalide.')
-      : guard(getDb, (db) => deleteSession(db, currentUserId(db), id)),
-  );
+  ipcMain.handle('sessions:remove', async (_e, id: unknown) => {
+    if (!isId(id)) return apiErr('Paramètre invalide.');
+    const db = getDb();
+    const match = db ? matchOf(db, id) : undefined;
+    const res = guard(getDb, (db2) =>
+      deleteSession(db2, currentUserId(db2), id),
+    );
+    if (!res.ok) return res;
+    const portal = db && match ? await pushSessionDelete(db, match) : undefined;
+    return { ok: true, data: { ...res.data, portal } };
+  });
 
   /**
    * P14 — Feuille de présence imprimable : le main génère le HTML

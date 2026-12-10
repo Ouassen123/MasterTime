@@ -69,6 +69,12 @@ export function PortalPage(): React.JSX.Element {
   const [announcements, setAnnouncements] = useState<PortalAnnouncementRow[]>(
     [],
   );
+  // Portail cloud — identifiants du push EDT (portal-sync).
+  const [cloudUrl, setCloudUrl] = useState('');
+  const [cloudLogin, setCloudLogin] = useState('admin');
+  const [cloudPassword, setCloudPassword] = useState('');
+  const [cloudHasPassword, setCloudHasPassword] = useState(false);
+  const [cloudBusy, setCloudBusy] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -115,9 +121,45 @@ export function PortalPage(): React.JSX.Element {
     void loadComplaints();
     void loadAccounts();
     void loadAnnouncements();
+    void api()
+      .webportal.cloudGet()
+      .then((r) => {
+        if (r.ok) {
+          setCloudUrl(r.data.url);
+          setCloudLogin(r.data.login);
+          setCloudHasPassword(r.data.hasPassword);
+        }
+      })
+      .catch(() => undefined);
     const timer = setInterval(() => void refresh(), 15000);
     return () => clearInterval(timer);
   }, [refresh, loadRequests, loadComplaints, loadAccounts, loadAnnouncements]);
+
+  /** Enregistre les identifiants du portail cloud (push des mutations EDT). */
+  const saveCloudConfig = async () => {
+    setCloudBusy(true);
+    const r = await api().webportal.cloudSet({
+      url: cloudUrl,
+      login: cloudLogin,
+      password: cloudPassword || undefined,
+    });
+    setCloudBusy(false);
+    if (!r.ok) {
+      void message.error(errorMessage(r));
+      return;
+    }
+    setCloudHasPassword(cloudHasPassword || cloudPassword.length > 0);
+    setCloudPassword('');
+    void message.success(t('portal.cloudSaved'));
+  };
+
+  const testCloud = async () => {
+    setCloudBusy(true);
+    const r = await api().webportal.cloudTest();
+    setCloudBusy(false);
+    if (r.ok) void message.success(t('portal.cloudOk'));
+    else void message.error(`${t('portal.cloudFail')} : ${r.error}`);
+  };
 
   useEffect(() => void loadRequests(), [loadRequests]);
 
@@ -761,6 +803,55 @@ export function PortalPage(): React.JSX.Element {
             })}
           </Text>
         </Space>
+        {/* Portail cloud — cible du push automatique des mutations EDT
+            (création / déplacement / statut / suppression de séances). */}
+        <div
+          style={{
+            marginTop: 14,
+            borderTop: '1px solid #f0f0f0',
+            paddingTop: 12,
+          }}
+        >
+          <Space wrap align="center">
+            <Text strong>{t('portal.cloudTitle')}</Text>
+            <Input
+              style={{ width: 320 }}
+              value={cloudUrl}
+              onChange={(e) => setCloudUrl(e.target.value)}
+              placeholder="https://…"
+            />
+            <Input
+              style={{ width: 130 }}
+              value={cloudLogin}
+              onChange={(e) => setCloudLogin(e.target.value)}
+              placeholder="login"
+            />
+            <Input.Password
+              style={{ width: 170 }}
+              value={cloudPassword}
+              onChange={(e) => setCloudPassword(e.target.value)}
+              placeholder={
+                cloudHasPassword
+                  ? t('portal.cloudPasswordSet')
+                  : t('portal.cloudPassword')
+              }
+            />
+            <Button
+              loading={cloudBusy}
+              onClick={() =>
+                void saveCloudConfig()
+              }
+            >
+              {t('portal.cloudSave')}
+            </Button>
+            <Button loading={cloudBusy} onClick={() => void testCloud()}>
+              {t('portal.cloudTest')}
+            </Button>
+          </Space>
+          <Text type="secondary" style={{ fontSize: 12, display: 'block' }}>
+            {t('portal.cloudHint')}
+          </Text>
+        </div>
         {status?.running && (
           <div style={{ marginTop: 10 }}>
             {status.urls.map((u) => (

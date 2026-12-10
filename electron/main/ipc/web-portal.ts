@@ -4,7 +4,7 @@
  */
 import { ipcMain, app } from 'electron';
 import { apiErr, apiOk, type ApiResult } from '../../../shared/types';
-import { guard, type DbGetter } from './helpers';
+import { guard, isObject, type DbGetter } from './helpers';
 import {
   approvePortalRequest,
   createPortalAccount,
@@ -29,6 +29,11 @@ import {
   listAdminAccounts,
   resetAdminPassword,
 } from '../db/admin-mobile.service';
+import {
+  getPortalConfig,
+  setPortalConfig,
+  testPortalConnection,
+} from '../db/portal-sync.service';
 import {
   startWebServer,
   stopWebServer,
@@ -259,4 +264,42 @@ export function registerWebPortalHandlers(
     (_e, payload: { id?: unknown }) =>
       guard(getDb, (db) => deletePortalAnnouncement(db, Number(payload?.id))),
   );
+
+  // -- Portail cloud : identifiants utilisés par portal-sync pour rejouer
+  //    les mutations de séances sur le serveur (app mobile / site). --
+
+  ipcMain.handle('webportal:cloud:get', () =>
+    guard(getDb, (db) =>
+      apiOk({
+        url: getPortalConfig(db).url,
+        login: getPortalConfig(db).login,
+        hasPassword: getPortalConfig(db).password.length > 0,
+      }),
+    ),
+  );
+
+  ipcMain.handle('webportal:cloud:set', (_e, payload: unknown) =>
+    !isObject(payload)
+      ? apiErr('Paramètres invalides.')
+      : guard(getDb, (db) => {
+          setPortalConfig(db, {
+            url:
+              typeof payload.url === 'string' ? payload.url : undefined,
+            login:
+              typeof payload.login === 'string' ? payload.login : undefined,
+            // Mot de passe vide = conserver l'existant.
+            password:
+              typeof payload.password === 'string' && payload.password
+                ? payload.password
+                : undefined,
+          });
+          return apiOk(null);
+        }),
+  );
+
+  ipcMain.handle('webportal:cloud:test', async () => {
+    const db = getDb();
+    if (!db) return apiErr('Base de données non initialisée.');
+    return testPortalConnection(db);
+  });
 }

@@ -98,6 +98,8 @@ import type {
   PortalOnlineCount,
   PortalRequestRow,
   ProposedSlot,
+  SuggestedSlot,
+  SuggestSlotsInput,
   WebPortalStatus,
   WeekFilter,
   WeekSheetInput,
@@ -230,6 +232,10 @@ const api: WindowApi = {
       params: FreeRoomsParams,
     ): Promise<ApiResult<FreeRoomsGrid>> =>
       ipcRenderer.invoke('timetable:freeRooms', params),
+    suggestSlots: (
+      input: SuggestSlotsInput,
+    ): Promise<ApiResult<SuggestedSlot[]>> =>
+      ipcRenderer.invoke('timetable:suggestSlots', input),
   },
   // P16 — résolution assistée des conflits de salle.
   conflicts: {
@@ -511,6 +517,17 @@ const api: WindowApi = {
       ipcRenderer.invoke('webportal:announcementUpdate', { id, ...input }),
     deleteAnnouncement: (id: number): Promise<ApiResult<null>> =>
       ipcRenderer.invoke('webportal:announcementDelete', { id }),
+    cloudGet: (): Promise<
+      ApiResult<{ url: string; login: string; hasPassword: boolean }>
+    > => ipcRenderer.invoke('webportal:cloud:get'),
+    cloudSet: (cfg: {
+      url?: string;
+      login?: string;
+      password?: string;
+    }): Promise<ApiResult<null>> =>
+      ipcRenderer.invoke('webportal:cloud:set', cfg),
+    cloudTest: (): Promise<{ ok: true } | { ok: false; error: string }> =>
+      ipcRenderer.invoke('webportal:cloud:test'),
   },
 };
 

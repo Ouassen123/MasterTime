@@ -23,16 +23,19 @@ import {
 } from 'antd';
 import {
   LeftOutlined,
+  PlusOutlined,
   PrinterOutlined,
   RightOutlined,
 } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
 import { api, errorMessage, hasApi } from '../api/client';
-import { minToHHMM } from '../components/SessionDrawer';
+import { AddSessionModal } from '../components/AddSessionModal';
+import { minToHHMM, SessionDrawer } from '../components/SessionDrawer';
 import type {
   ContextSemesters,
   MasterRow,
   ProfessorRow,
+  Room,
   SessionRow,
 } from '../../shared/types';
 
@@ -79,6 +82,14 @@ export function EdtArabePage(): React.JSX.Element {
   const [masters, setMasters] = useState<MasterRow[]>([]);
   const [professors, setProfessors] = useState<ProfessorRow[]>([]);
   const [sessions, setSessions] = useState<SessionRow[]>([]);
+  const [rooms, setRooms] = useState<Room[]>([]);
+  /** Incrémenté après chaque mutation → rechargement des feuilles. */
+  const [reloadKey, setReloadKey] = useState(0);
+  /** Séance ouverte dans le drawer (clic sur une ligne du tableau). */
+  const [drawerSessionId, setDrawerSessionId] = useState<number | null>(null);
+  /** Modal « ajouter une séance » ; `addMasterId` = feuille pré-sélectionnée. */
+  const [addOpen, setAddOpen] = useState(false);
+  const [addMasterId, setAddMasterId] = useState<number | null>(null);
 
   const [semesterId, setSemesterId] = useState<number | undefined>(undefined);
   const [professorId, setProfessorId] = useState<number | undefined>(undefined);
@@ -117,6 +128,10 @@ export function EdtArabePage(): React.JSX.Element {
       .professors.list()
       .then((r) => (r.ok ? setProfessors(r.data) : notify(r)))
       .catch(notify);
+    void api()
+      .rooms.list()
+      .then((r) => (r.ok ? setRooms(r.data) : notify(r)))
+      .catch(notify);
   }, []);
 
   // --- Séances de la semaine (filtres IPC : master + prof) ------------------
@@ -136,7 +151,7 @@ export function EdtArabePage(): React.JSX.Element {
       })
       .catch(notify)
       .finally(() => setLoading(false));
-  }, [weekStart, masterId, professorId]);
+  }, [weekStart, masterId, professorId, reloadKey]);
 
   // Masters proposés dans le filtre : ceux du semestre choisi.
   const semesterMasters = useMemo(
@@ -255,6 +270,16 @@ export function EdtArabePage(): React.JSX.Element {
           >
             Imprimer
           </Button>
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => {
+              setAddMasterId(masterId ?? null);
+              setAddOpen(true);
+            }}
+          >
+            Ajouter une séance
+          </Button>
         </Space>
       </Card>
 
@@ -306,6 +331,18 @@ export function EdtArabePage(): React.JSX.Element {
                   <b>الأسبوع :</b>{' '}
                   {weekStart.format('DD/MM/YYYY')}
                 </span>
+                <Button
+                  size="small"
+                  type="primary"
+                  ghost
+                  icon={<PlusOutlined />}
+                  onClick={() => {
+                    setAddMasterId(master.id);
+                    setAddOpen(true);
+                  }}
+                >
+                  إضافة حصة
+                </Button>
               </div>
               <table
                 style={{
@@ -325,7 +362,12 @@ export function EdtArabePage(): React.JSX.Element {
                 </thead>
                 <tbody>
                   {rows.map((s) => (
-                    <tr key={s.id}>
+                    <tr
+                      key={s.id}
+                      style={{ cursor: 'pointer' }}
+                      title="Cliquer pour modifier"
+                      onClick={() => setDrawerSessionId(s.id)}
+                    >
                       <td
                         style={{
                           ...td,
@@ -366,6 +408,26 @@ export function EdtArabePage(): React.JSX.Element {
           </Card>
         ))
       )}
+
+      {/* Drawer d'édition — modifier / déplacer / annuler une séance ; les
+          créneaux proposés respectent la garde BR-10 + salles libres. */}
+      <SessionDrawer
+        sessionId={drawerSessionId}
+        rooms={rooms}
+        professors={professors}
+        onClose={() => setDrawerSessionId(null)}
+        onChanged={() => setReloadKey((k) => k + 1)}
+      />
+
+      <AddSessionModal
+        masterId={addOpen ? addMasterId : null}
+        open={addOpen && addMasterId == null}
+        masters={semesterMasters}
+        weekStart={weekStart}
+        professors={professors}
+        onClose={() => setAddOpen(false)}
+        onCreated={() => setReloadKey((k) => k + 1)}
+      />
     </div>
   );
 }

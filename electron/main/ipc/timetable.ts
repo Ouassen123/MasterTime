@@ -11,6 +11,7 @@ import type {
   FreeRoomsParams,
   MonthFilter,
   OccupancyFilter,
+  SuggestSlotsInput,
   WeekFilter,
 } from '../../../shared/types';
 import { apiErr } from '../../../shared/types';
@@ -23,6 +24,7 @@ import {
   previewReassignment,
 } from '../db/conflict-resolve.service';
 import { freeRoomsGrid } from '../db/free-rooms.service';
+import { suggestSessionSlots } from '../db/suggest-slots.service';
 import {
   getSessionDetail,
   listAnnual,
@@ -66,6 +68,16 @@ export function registerTimetableHandlers(getDb: DbGetter): void {
       ? apiErr('Paramètres invalides.')
       : guard(getDb, (db) =>
           freeRoomsGrid(db, params as unknown as FreeRoomsParams),
+        ),
+  );
+
+  // Créneaux où tout est libre (salle + prof + groupes) — ajout/déplacement
+  // assisté. La garde BR-10 est re-vérifiée à l'écriture par sessions:*.
+  ipcMain.handle('timetable:suggestSlots', (_e, input: unknown) =>
+    !isObject(input)
+      ? apiErr('Paramètres invalides.')
+      : guard(getDb, (db) =>
+          suggestSessionSlots(db, input as unknown as SuggestSlotsInput),
         ),
   );
 

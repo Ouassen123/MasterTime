@@ -665,7 +665,14 @@ export interface SessionStatusInput {
  * message (+ `fields` de validation, + `conflicts` détaillés si refus BR-10).
  */
 export type SessionEditResult =
-  | { ok: true; data: { sessionId: number } }
+  | {
+      ok: true;
+      data: {
+        sessionId: number;
+        /** État du push vers le portail cloud (si configuré). */
+        portal?: PortalPublishInfo;
+      };
+    }
   | {
       ok: false;
       error: string;
@@ -1448,6 +1455,38 @@ export interface FreeRoomsGrid {
   cells: Record<string, FreeRoomRef[]>;
 }
 
+// --- Suggestion de créneaux (ajout / déplacement assisté) --------------------
+
+export interface SuggestSlotsInput {
+  /** Lundi ISO de la semaine affichée ('YYYY-MM-DD'). */
+  week_start: string;
+  /** Durée de la séance ∈ FREE_ROOMS_DURATIONS — défaut 120. */
+  duration_min?: number;
+  /** Module du master concerné (détermine master + prof par défaut). */
+  master_module_id: number;
+  /** Professeur candidat — défaut : celui du master-module. */
+  professor_id?: number | null;
+  /** Groupes supplémentaires à garder libres (session_group). */
+  group_ids?: number[];
+  /** Déplacement : la séance déplacée est exclue de la comparaison. */
+  exclude_session_id?: number;
+}
+
+/** Un créneau où tout est libre : salles candidates triées capacité ↑. */
+export interface SuggestedSlot {
+  date: string; // 'YYYY-MM-DD'
+  start_min: number;
+  end_min: number;
+  rooms: FreeRoomRef[];
+}
+
+/** Statut de la publication vers le portail cloud après une mutation. */
+export interface PortalPublishInfo {
+  published: boolean;
+  /** Message d'erreur si la publication a échoué / est non configurée. */
+  error?: string;
+}
+
 /** API exposée au renderer via contextBridge (`window.api`). */
 export interface WindowApi {
   appInfo(): Promise<AppInfo>;
@@ -1526,6 +1565,13 @@ export interface WindowApi {
     occupancy(filter: OccupancyFilter): Promise<ApiResult<OccupancyRow[]>>;
     /** P18 — grille des salles libres par créneau (vue « Dispo salles »). */
     freeRooms(params: FreeRoomsParams): Promise<ApiResult<FreeRoomsGrid>>;
+    /**
+     * Créneaux où tout est libre (salle + prof + groupes) pour ajouter
+     * ou déplacer une séance — la garde BR-10 re-vérifie à l'écriture.
+     */
+    suggestSlots(
+      input: SuggestSlotsInput,
+    ): Promise<ApiResult<SuggestedSlot[]>>;
   };
   /**
    * P16 — résolution assistée des conflits de salle (ROOM + EXTERNAL).
@@ -1720,6 +1766,16 @@ export interface WindowApi {
       input: AnnouncementInput,
     ): Promise<ApiResult<null>>;
     deleteAnnouncement(id: number): Promise<ApiResult<null>>;
+    /** Portail cloud (serveur distant) — cible du push des mutations EDT. */
+    cloudGet(): Promise<
+      ApiResult<{ url: string; login: string; hasPassword: boolean }>
+    >;
+    cloudSet(cfg: {
+      url?: string;
+      login?: string;
+      password?: string;
+    }): Promise<ApiResult<null>>;
+    cloudTest(): Promise<{ ok: true } | { ok: false; error: string }>;
   };
 }
 

@@ -559,6 +559,25 @@ export function createHandler({ dbPath, publicDir = DEFAULT_PUBLIC, adminOps = n
       const b = await readBody(req);
       return out(ops.notifyProfessor(db, Number(b.professor_id), String(b.message ?? '')));
     }
+    // Rejeu des mutations EDT confirmées sur le desktop (portal-sync) :
+    // la séance est retrouvée par son créneau d'origine (`match`), les
+    // mêmes gardes BR-10 sont appliquées sur la base du serveur.
+    if (p === '/api/admin/sessions/create' && req.method === 'POST') {
+      const b = await readBody(req);
+      return out(ops.adminSessionCreate(db, b));
+    }
+    if (p === '/api/admin/sessions/move' && req.method === 'POST') {
+      const b = await readBody(req);
+      return out(ops.adminSessionMove(db, b.match ?? {}, b.set ?? {}));
+    }
+    if (p === '/api/admin/sessions/status' && req.method === 'POST') {
+      const b = await readBody(req);
+      return out(ops.adminSessionStatus(db, b.match ?? {}, b.set ?? {}));
+    }
+    if (p === '/api/admin/sessions/delete' && req.method === 'POST') {
+      const b = await readBody(req);
+      return out(ops.adminSessionDelete(db, b.match ?? {}));
+    }
     if (p === '/api/admin/site-settings' && req.method === 'GET') {
       return out(ops.getSiteSettings(db));
     }
