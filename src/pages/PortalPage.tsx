@@ -36,7 +36,7 @@ import {
 import type { ColumnsType } from 'antd/es/table';
 import { useTranslation } from 'react-i18next';
 import { api, errorMessage, hasApi } from '../api/client';
-import { MoveSlotModal } from '../components/MoveSlotModal';
+import { SlotPickerModal } from '../components/SlotPickerModal';
 import type {
   PortalAccountRow,
   PortalAdminAccount,
@@ -980,7 +980,24 @@ export function PortalPage(): React.JSX.Element {
           },
         ]}
       />
-      <MoveSlotModal request={pickReq} onClose={() => setPickReq(null)} onPick={approveWithSlot} />
+      <SlotPickerModal
+        mode="approve"
+        target={
+          pickReq
+            ? {
+                id: pickReq.session_id,
+                label: pickReq.session_label,
+                professor: pickReq.professor_name,
+                date: pickReq.session_date,
+                start_min: pickReq.session_start_min,
+                end_min: pickReq.session_end_min,
+                room_name: pickReq.session_room_name,
+              }
+            : null
+        }
+        onClose={() => setPickReq(null)}
+        onPick={(slot) => approveWithSlot(slot)}
+      />
     </Space>
   );
 }

@@ -30,6 +30,8 @@ import {
 import dayjs, { type Dayjs } from 'dayjs';
 import { api, errorMessage, hasApi } from '../api/client';
 import { AddSessionModal } from '../components/AddSessionModal';
+import { SlotPickerModal, type SlotMode } from '../components/SlotPickerModal';
+import { applySessionSlot } from '../components/session-slot-actions';
 import { minToHHMM, SessionDrawer } from '../components/SessionDrawer';
 import type {
   ContextSemesters,
@@ -89,6 +91,8 @@ export function EdtArabePage(): React.JSX.Element {
   const [drawerSessionId, setDrawerSessionId] = useState<number | null>(null);
   /** Modal « ajouter une séance » ; `addMasterId` = feuille pré-sélectionnée. */
   const [addOpen, setAddOpen] = useState(false);
+  /** Séance à reporter / changer (créneaux libres proposés). */
+  const [slotJob, setSlotJob] = useState<{ s: SessionRow; mode: SlotMode } | null>(null);
   const [addMasterId, setAddMasterId] = useState<number | null>(null);
 
   const [semesterId, setSemesterId] = useState<number | undefined>(undefined);
@@ -376,6 +380,7 @@ export function EdtArabePage(): React.JSX.Element {
                     <th style={th}>اليوم</th>
                     <th style={th}>التوقيت</th>
                     <th style={th}>القاعة</th>
+                    <th style={th}>إجراءات</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -387,7 +392,7 @@ export function EdtArabePage(): React.JSX.Element {
                           mondayOf(dayjs(s.date)).format('YYYY-MM-DD')) && (
                         <tr>
                           <td
-                            colSpan={5}
+                            colSpan={6}
                             style={{
                               ...td,
                               background: '#f1f5f9',
@@ -436,6 +441,18 @@ export function EdtArabePage(): React.JSX.Element {
                         {minToHHMM(s.start_min)}–{minToHHMM(s.end_min)}
                       </td>
                       <td style={td}>{arRoom(s.room.name)}</td>
+                      <td style={{ ...td, whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
+                        {(s.status === 'PREVUE' || s.status === 'REPORTEE') && (
+                          <Space size={4}>
+                            <Button size="small" onClick={() => setSlotJob({ s, mode: 'postpone' })}>
+                              تأجيل
+                            </Button>
+                            <Button size="small" onClick={() => setSlotJob({ s, mode: 'move' })}>
+                              تغيير
+                            </Button>
+                          </Space>
+                        )}
+                      </td>
                     </tr>
                     </Fragment>
                   ))}
@@ -454,6 +471,37 @@ export function EdtArabePage(): React.JSX.Element {
         professors={professors}
         onClose={() => setDrawerSessionId(null)}
         onChanged={() => setReloadKey((k) => k + 1)}
+      />
+
+      <SlotPickerModal
+        mode={slotJob?.mode ?? 'move'}
+        target={
+          slotJob
+            ? {
+                id: slotJob.s.id,
+                label: `${slotJob.s.module.name} — ${slotJob.s.master.name}`,
+                professor: slotJob.s.professor.full_name,
+                date: slotJob.s.date,
+                start_min: slotJob.s.start_min,
+                end_min: slotJob.s.end_min,
+                room_name: slotJob.s.room.name,
+              }
+            : null
+        }
+        onClose={() => setSlotJob(null)}
+        onPick={async (slot, reason) => {
+          if (!slotJob) return;
+          const ok = await applySessionSlot(
+            slotJob.mode === 'approve' ? 'move' : slotJob.mode,
+            { id: slotJob.s.id, roomId: slotJob.s.room.id },
+            slot,
+            reason,
+          );
+          if (ok) {
+            setSlotJob(null);
+            setReloadKey((k) => k + 1);
+          }
+        }}
       />
 
       <AddSessionModal

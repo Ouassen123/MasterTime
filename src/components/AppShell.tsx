@@ -36,7 +36,7 @@ const { Text, Title } = Typography;
 
 type NavKey =
   | 'dashboard' | 'masters' | 'professors' | 'modules' | 'rooms'
-  | 'schedule' | 'edtArabe' | 'generation' | 'sessions' | 'absences' | 'reports'
+  | 'schedule' | 'edtArabe' | 'delegates' | 'generation' | 'sessions' | 'absences' | 'reports'
   | 'importExport' | 'portal' | 'settings' | 'backups';
 
 interface NavEntry {
@@ -71,6 +71,12 @@ const NAV: NavEntry[] = [
     path: '/edt-arabe',
     enabled: true,
     icon: <TableOutlined />,
+  },
+  {
+    key: 'delegates',
+    path: '/delegues',
+    enabled: true,
+    icon: <ScheduleOutlined />,
   },
   {
     key: 'generation',

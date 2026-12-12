@@ -22,6 +22,7 @@ import { PortalPage } from './pages/PortalPage';
 import { ProfessorsPage } from './pages/ProfessorsPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { RoomsPage } from './pages/RoomsPage';
+import { DelegatePage } from './pages/DelegatePage';
 import { SessionsPage } from './pages/SessionsPage';
 import { TimetablePage } from './pages/TimetablePage';
 
@@ -36,6 +37,7 @@ export default function App(): React.JSX.Element {
         <Route path="salles" element={<RoomsPage />} />
         <Route path="emplois-du-temps" element={<TimetablePage />} />
         <Route path="edt-arabe" element={<EdtArabePage />} />
+        <Route path="delegues" element={<DelegatePage />} />
         <Route path="generation" element={<GenerationPage />} />
         <Route path="seances" element={<SessionsPage />} />
         <Route path="rapports" element={<ReportsPage />} />
