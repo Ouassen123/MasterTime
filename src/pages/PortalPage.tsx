@@ -153,6 +153,23 @@ export function PortalPage(): React.JSX.Element {
     void message.success(t('portal.cloudSaved'));
   };
 
+  const syncCloud = async () => {
+    setCloudBusy(true);
+    const r = await api().webportal.cloudSync();
+    setCloudBusy(false);
+    if (r.ok) {
+      const x = r.report;
+      void message.success(
+        `Sync : ${x.inserted} ajouté(s), ${x.updated} mis à jour, ${x.unchanged} identiques` +
+          (x.localOnly ? `, ${x.localOnly} uniquement locaux` : ''),
+      );
+      void loadRequests();
+      void loadComplaints();
+      void loadAccounts();
+      void loadAnnouncements();
+    } else void message.error(`${t('portal.cloudFail')} : ${r.error}`);
+  };
+
   const testCloud = async () => {
     setCloudBusy(true);
     const r = await api().webportal.cloudTest();
@@ -846,6 +863,9 @@ export function PortalPage(): React.JSX.Element {
             </Button>
             <Button loading={cloudBusy} onClick={() => void testCloud()}>
               {t('portal.cloudTest')}
+            </Button>
+            <Button type="primary" loading={cloudBusy} onClick={() => void syncCloud()}>
+              {t('portal.cloudSync')}
             </Button>
           </Space>
           <Text type="secondary" style={{ fontSize: 12, display: 'block' }}>

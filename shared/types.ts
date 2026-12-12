@@ -1781,6 +1781,10 @@ export interface WindowApi {
       login?: string;
       password?: string;
     }): Promise<ApiResult<null>>;
+    cloudSync(): Promise<
+      | { ok: true; report: { inserted: number; updated: number; unchanged: number; localOnly: number; skipped: number } }
+      | { ok: false; error: string }
+    >;
     cloudTest(): Promise<{ ok: true } | { ok: false; error: string }>;
   };
 }

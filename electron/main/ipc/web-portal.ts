@@ -31,6 +31,7 @@ import {
 } from '../db/admin-mobile.service';
 import {
   getPortalConfig,
+  pullFromPortal,
   setPortalConfig,
   testPortalConnection,
 } from '../db/portal-sync.service';
@@ -296,6 +297,12 @@ export function registerWebPortalHandlers(
           return apiOk(null);
         }),
   );
+
+  ipcMain.handle('webportal:cloud:sync', async () => {
+    const db = getDb();
+    if (!db) return apiErr('Base de données non initialisée.');
+    return pullFromPortal(db);
+  });
 
   ipcMain.handle('webportal:cloud:test', async () => {
     const db = getDb();

@@ -38,3 +38,4 @@ export {
   adminSessionMove,
   adminSessionStatus,
 } from './session-admin.service';
+export { exportSnapshot } from './sync.service';

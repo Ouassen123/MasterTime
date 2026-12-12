@@ -521,6 +521,9 @@ export function createHandler({ dbPath, publicDir = DEFAULT_PUBLIC, adminOps = n
         is_active: b.is_active !== false,
       }));
     }
+    if (p === '/api/admin/sync/snapshot' && req.method === 'GET') {
+      return json(res, 200, { ok: true, data: ops.exportSnapshot(db) });
+    }
     if (p === '/api/admin/devices' && req.method === 'GET') {
       return out(ops.listDevices(db));
     }

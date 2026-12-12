@@ -6,6 +6,7 @@
  */
 import { app, BrowserWindow, ipcMain } from 'electron';
 import { initUpdater } from './updater';
+import { pullFromPortal } from './db/portal-sync.service';
 import path from 'node:path';
 import fs from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
@@ -182,6 +183,18 @@ app.whenReady().then(() => {
   createWindow();
 
   initUpdater();
+
+  // Sync serveur → desktop (comptes, demandes, avis…) : au démarrage puis /5 min.
+  const autoSync = (): void => {
+    if (!db) return;
+    void pullFromPortal(db)
+      .then((r) => {
+        if (!r.ok) console.warn('[sync]', r.error);
+      })
+      .catch((e) => console.warn('[sync]', e));
+  };
+  setTimeout(autoSync, 6000);
+  setInterval(autoSync, 5 * 60 * 1000);
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

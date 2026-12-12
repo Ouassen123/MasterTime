@@ -19,6 +19,7 @@ import type {
   SessionStatusInput,
 } from '../../../shared/types';
 import { get } from './connection';
+import { applySnapshot, type Snapshot, type SyncReport } from './sync.service';
 
 const DEFAULT_URL = 'https://mastertime.51.170.129.10.sslip.io';
 const DEFAULT_LOGIN = 'admin';
@@ -205,4 +206,40 @@ export function pushSessionDelete(
   match: SessionMatch,
 ): Promise<PortalPublishInfo> {
   return push(db, '/api/admin/sessions/delete', { match });
+}
+
+/**
+ * Tire les données « vivantes » du serveur (comptes, demandes, avis…) dans la
+ * base locale. Le serveur gagne en cas de divergence.
+ */
+export async function pullFromPortal(
+  db: DatabaseSync,
+): Promise<{ ok: true; report: SyncReport } | { ok: false; error: string }> {
+  const cfg = getPortalConfig(db);
+  const fetchSnap = async (tok: string): Promise<Response> => {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 30_000);
+    try {
+      return await fetch(`${cfg.url}/api/admin/sync/snapshot`, {
+        headers: { Authorization: `Bearer ${tok}` },
+        signal: ctl.signal,
+      });
+    } finally {
+      clearTimeout(t);
+    }
+  };
+  try {
+    let res = await fetchSnap(await token(cfg));
+    if (res.status === 401) {
+      cachedToken = null;
+      res = await fetchSnap(await token(cfg));
+    }
+    const body = (await res.json()) as { ok?: boolean; data?: Snapshot; error?: string };
+    if (!res.ok || !body.data) {
+      return { ok: false, error: body.error ?? `HTTP ${res.status}` };
+    }
+    return { ok: true, report: applySnapshot(db, body.data) };
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
 }
