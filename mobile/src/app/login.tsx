@@ -73,7 +73,6 @@ export default function LoginScreen(): React.JSX.Element {
               <PwdField label={t.password} value={pwd} onChangeText={setPwd} onSubmitEditing={() => void submit()} />
               {err ? <T style={{ color: colors.danger, marginBottom: 10 }}>{err}</T> : null}
               <Btn label={t.signIn} onPress={() => void submit()} busy={busy} disabled={!url || !id || !pwd} />
-              <UpdateBanner />
             </Card>
           </ScrollView>
         </KeyboardAvoidingView>

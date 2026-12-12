@@ -105,9 +105,23 @@ import type {
   WeekSheetInput,
   WindowApi,
 } from '../../shared/types';
+import type { UpdateInfo } from '../../shared/update-policy';
 
 const api: WindowApi = {
   appInfo: (): Promise<AppInfo> => ipcRenderer.invoke('app:info'),
+  updater: {
+    pending: (): Promise<{ info: UpdateInfo | null; downloaded: boolean }> =>
+      ipcRenderer.invoke('updater:pending'),
+    download: (): Promise<void> => ipcRenderer.invoke('updater:download'),
+    install: (): Promise<void> => ipcRenderer.invoke('updater:install'),
+    on: (channel: string, cb: (payload?: unknown) => void): (() => void) => {
+      if (!/^updater:(available|progress|downloaded|error)$/.test(channel))
+        return () => undefined;
+      const h = (_e: unknown, p?: unknown): void => cb(p);
+      ipcRenderer.on(channel, h);
+      return () => ipcRenderer.removeListener(channel, h);
+    },
+  },
   dbStatus: (): Promise<DbStatus> => ipcRenderer.invoke('db:status'),
   appContext: (): Promise<ApiResult<AppContext>> =>
     ipcRenderer.invoke('app:context'),

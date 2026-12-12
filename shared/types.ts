@@ -1490,6 +1490,12 @@ export interface PortalPublishInfo {
 /** API exposée au renderer via contextBridge (`window.api`). */
 export interface WindowApi {
   appInfo(): Promise<AppInfo>;
+  updater: {
+    pending(): Promise<{ info: import('./update-policy').UpdateInfo | null; downloaded: boolean }>;
+    download(): Promise<void>;
+    install(): Promise<void>;
+    on(channel: string, cb: (payload?: unknown) => void): () => void;
+  };
   dbStatus(): Promise<DbStatus>;
   appContext(): Promise<ApiResult<AppContext>>;
   contextSemesters(): Promise<ApiResult<ContextSemesters>>;

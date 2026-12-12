@@ -7,6 +7,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { I18nProvider, useI18n } from '@/lib/i18n';
 import { colors } from '@/components/ui';
+import { UpdateBanner } from '@/components/UpdateBanner';
 
 function Gate(): React.JSX.Element {
   const { status, role, mustChangePassword } = useAuth();
@@ -80,6 +81,7 @@ export default function RootLayout(): React.JSX.Element {
         <AuthProvider>
           <StatusBar style="light" />
           <Gate />
+          <UpdateBanner />
         </AuthProvider>
       </I18nProvider>
     </SafeAreaProvider>

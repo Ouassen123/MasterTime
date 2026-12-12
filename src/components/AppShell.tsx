@@ -28,6 +28,7 @@ import type { MenuProps } from 'antd';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { api, errorMessage, hasApi } from '../api/client';
+import { UpdateModal } from './UpdateModal';
 import type { AppContext, AppUser, DbStatus } from '../../shared/types';
 
 const { Sider, Header, Content } = Layout;
@@ -308,6 +309,7 @@ export function AppShell(): React.JSX.Element {
         )}
         <Content style={{ padding: 24, background: '#F1F5F9' }}>
           <Outlet />
+          <UpdateModal />
         </Content>
       </Layout>
     </Layout>

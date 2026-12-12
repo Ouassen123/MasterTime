@@ -10,6 +10,13 @@ on:
         description: "Adresse du backend (modifiable aussi sur l'écran de connexion)"
         default: "http://192.168.0.101:8080"
         required: true
+      mandatory:
+        description: "Mise à jour OBLIGATOIRE (pop-up bloquante) — cocher pour les grands changements"
+        type: boolean
+        default: false
+      notes:
+        description: "Nouveautés affichées dans la pop-up (facultatif)"
+        default: ""
 
 permissions:
   contents: write
@@ -58,8 +65,8 @@ jobs:
 
       - name: version.json (détection de mise à jour)
         run: |
-          printf '{"build": %s, "apk_url": "https://github.com/%s/releases/download/mobile-latest/MasterTime-Tanger-mobile.apk"}\n' \
-            "${{ github.run_number }}" "$GITHUB_REPOSITORY" > version.json
+          node -e 'const [b,r,m,n]=process.argv.slice(1);console.log(JSON.stringify({build:+b,apk_url:`https://github.com/${r}/releases/download/mobile-latest/MasterTime-Tanger-mobile.apk`,mandatory:m==="true",notes:n}))' \
+            "${{ github.run_number }}" "$GITHUB_REPOSITORY" "${{ inputs.mandatory }}" "${{ inputs.notes }}" > version.json
 
       - uses: actions/upload-artifact@v4
         with:

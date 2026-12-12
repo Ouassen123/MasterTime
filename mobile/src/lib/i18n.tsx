@@ -173,6 +173,10 @@ const ar = {
   viewNotes: "الملاحظات",
   updateAvailable: "تحديث جديد متوفر",
   updateHint: "اضغط للتحميل — يُثبَّت فوق النسخة الحالية دون فقدان بياناتك",
+  updateRequired: "تحديث إلزامي",
+  updateRequiredHint: "هذه النسخة تتضمن تغييرات مهمة ولا يمكن المتابعة بدون التحديث.",
+  updateNow: "تحديث الآن",
+  updateLater: "لاحقاً",
   noteSuggestionsLabel: "اقتراحات جاهزة",
   noteSuggestions: [
     "أستاذ ملتزم بالمواعيد",
@@ -350,6 +354,10 @@ const fr: typeof ar = {
   viewNotes: "Avis",
   updateAvailable: "Nouvelle version disponible",
   updateHint: "Touchez pour télécharger — s'installe par-dessus, rien n'est perdu",
+  updateRequired: "Mise à jour obligatoire",
+  updateRequiredHint: "Cette version apporte des changements importants : la mise à jour est nécessaire pour continuer.",
+  updateNow: "Mettre à jour maintenant",
+  updateLater: "Plus tard",
   noteSuggestionsLabel: "Suggestions prêtes",
   noteSuggestions: [
     "Ponctuel et assidu",
