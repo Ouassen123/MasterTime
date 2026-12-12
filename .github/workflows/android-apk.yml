@@ -78,8 +78,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           API_URL: ${{ inputs.api_url }}
         run: |
-          gh release delete mobile-latest --cleanup-tag --yes --repo "$GITHUB_REPOSITORY" || true
+          gh release delete mobile-latest --yes --repo "$GITHUB_REPOSITORY" || true
           gh release create mobile-latest MasterTime-Tanger-mobile.apk version.json \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --repo "$GITHUB_REPOSITORY" --prerelease \
             --title "App mobile (APK) — dernière version" \
             --notes "APK Android de test. Backend par défaut : $API_URL (modifiable sur l'écran de connexion). Installer en autorisant les sources inconnues."

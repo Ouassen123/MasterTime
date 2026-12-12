@@ -1,0 +1,33 @@
+name: Publish APK
+
+# Republie l'APK d'un build déjà compilé (artefact) dans la release
+# mobile-latest. Déclenché par un tag `apk-publish-<run_id>` (run_id = id du run
+# « Android APK » dont on reprend l'artefact).
+on:
+  push:
+    tags:
+      - 'apk-publish-*'
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Artefact du run
+        run: |
+          RUN_ID="${GITHUB_REF_NAME#apk-publish-}"
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name MasterTime-Tanger-mobile-apk --dir out
+          BUILD=$(gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" --json number --jq .number)
+          printf '{"build": %s, "apk_url": "https://github.com/%s/releases/download/mobile-latest/MasterTime-Tanger-mobile.apk", "mandatory": false, "notes": "Connexion simplifiée + pop-up de mise à jour"}\n' "$BUILD" "$GITHUB_REPOSITORY" > out/version.json
+          cat out/version.json
+      - name: Release mobile-latest
+        run: |
+          gh release delete mobile-latest --yes --repo "$GITHUB_REPOSITORY" || true
+          gh release create mobile-latest out/MasterTime-Tanger-mobile.apk out/version.json \
+            --repo "$GITHUB_REPOSITORY" --prerelease --title "App mobile (APK) — dernière version" \
+            --notes "APK Android. Serveur intégré : identifiant + mot de passe seulement."
