@@ -306,4 +306,19 @@ describe('suggestSessionSlots — propositions de créneaux libres', () => {
       }).ok,
     ).toBe(false);
   });
+
+  it('session_id (report) : déduit mm/prof/durée et propose le créneau propre', () => {
+    const db = freshDb();
+    const f = seedFixture(db);
+    const sid = addSession(db, f, { roomId: f.roomA });
+    const r = suggestSessionSlots(db, {
+      week_start: MON,
+      master_module_id: 0,
+      session_id: sid,
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(slotAt(r.data, MON, 480)).toBe(true);
+    expect(suggestSessionSlots(db, { week_start: MON, master_module_id: 0, session_id: 999 }).ok).toBe(false);
+  });
 });

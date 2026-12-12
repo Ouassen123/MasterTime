@@ -1464,6 +1464,8 @@ export interface SuggestSlotsInput {
   duration_min?: number;
   /** Module du master concerné (détermine master + prof par défaut). */
   master_module_id: number;
+  /** Report d'une séance existante : remplace master_module_id/durée/exclusion. */
+  session_id?: number;
   /** Professeur candidat — défaut : celui du master-module. */
   professor_id?: number | null;
   /** Groupes supplémentaires à garder libres (session_group). */
@@ -1492,7 +1494,7 @@ export interface WindowApi {
   appInfo(): Promise<AppInfo>;
   updater: {
     pending(): Promise<{ info: import('./update-policy').UpdateInfo | null; downloaded: boolean }>;
-    download(): Promise<void>;
+    download(why?: string): Promise<void>;
     install(): Promise<void>;
     on(channel: string, cb: (payload?: unknown) => void): () => void;
   };

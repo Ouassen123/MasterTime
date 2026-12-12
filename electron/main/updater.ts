@@ -29,18 +29,21 @@ export function initUpdater(): void {
   let downloaded = false;
 
   ipcMain.handle('updater:pending', () => ({ info: pending, downloaded }));
-  ipcMain.handle('updater:download', () => {
+  ipcMain.handle('updater:download', (_e, why?: string) => {
+    console.log('[update] updater:download demandé par le renderer', why);
     void autoUpdater.downloadUpdate().catch((e) => send('updater:error', String(e)));
   });
   ipcMain.handle('updater:install', () => autoUpdater.quitAndInstall(false, true));
 
-  if (!app.isPackaged) return;
+  if (!app.isPackaged && !process.env.MT_FORCE_UPDATER) return;
   const feed = process.env.MT_UPDATE_URL;
   if (feed) autoUpdater.setFeedURL({ provider: 'generic', url: feed });
+  autoUpdater.forceDevUpdateConfig = !app.isPackaged;
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = true;
 
   autoUpdater.on('update-available', (i) => {
+    console.log('[update] update-available', i.version);
     const notes = notesText(i.releaseNotes);
     pending = {
       version: i.version,

@@ -19,7 +19,7 @@ export function UpdateModal(): React.JSX.Element | null {
   const start = (): void => {
     setError(null);
     setPercent(0);
-    void window.api.updater.download();
+    void window.api.updater.download(new Error().stack);
   };
 
   useEffect(() => {

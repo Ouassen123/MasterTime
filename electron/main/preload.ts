@@ -112,7 +112,7 @@ const api: WindowApi = {
   updater: {
     pending: (): Promise<{ info: UpdateInfo | null; downloaded: boolean }> =>
       ipcRenderer.invoke('updater:pending'),
-    download: (): Promise<void> => ipcRenderer.invoke('updater:download'),
+    download: (why?: string): Promise<void> => ipcRenderer.invoke('updater:download', why),
     install: (): Promise<void> => ipcRenderer.invoke('updater:install'),
     on: (channel: string, cb: (payload?: unknown) => void): (() => void) => {
       if (!/^updater:(available|progress|downloaded|error)$/.test(channel))

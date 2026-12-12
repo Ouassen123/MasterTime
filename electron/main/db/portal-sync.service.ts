@@ -243,3 +243,18 @@ export async function pullFromPortal(
     return { ok: false, error: (e as Error).message };
   }
 }
+
+export function isPortalConfigured(db: DatabaseSync): boolean {
+  return getPortalConfig(db).password.length > 0;
+}
+
+/** Décision (approuver / rejeter) d'une demande, exécutée sur le serveur. */
+export function pushRequestDecision(
+  db: DatabaseSync,
+  action: 'approve' | 'reject',
+  id: number,
+  note: string,
+  slot?: { date: string; start_min: number; end_min: number; room_id: number },
+): Promise<PortalPublishInfo> {
+  return push(db, `/api/admin/requests/${action}`, { id, note, slot });
+}

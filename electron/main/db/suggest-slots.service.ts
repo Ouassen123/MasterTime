@@ -31,6 +31,34 @@ export function suggestSessionSlots(
   db: DatabaseSync,
   input: SuggestSlotsInput,
 ): ApiResult<SuggestedSlot[]> {
+  // `session_id` : report d'une séance existante → on en déduit le
+  // master-module, le prof, la durée, et on l'exclut du calcul.
+  const sess = Number.isInteger(Number(input?.session_id)) && Number(input?.session_id) > 0
+    ? get<{
+        master_module_id: number;
+        professor_id: number;
+        start_min: number;
+        end_min: number;
+      }>(
+        db,
+        'SELECT master_module_id, professor_id, start_min, end_min FROM session WHERE id = ?',
+        Number(input.session_id),
+      )
+    : undefined;
+  if (input?.session_id != null && !sess) return apiErr('Séance introuvable.');
+  if (sess) {
+    input = {
+      ...input,
+      master_module_id: sess.master_module_id,
+      professor_id: input.professor_id ?? sess.professor_id,
+      exclude_session_id: Number(input.session_id),
+      duration_min:
+        input.duration_min ??
+        ((FREE_ROOMS_DURATIONS as readonly number[]).includes(sess.end_min - sess.start_min)
+          ? sess.end_min - sess.start_min
+          : 120),
+    };
+  }
   const mmId = Number(input?.master_module_id);
   const mm = Number.isInteger(mmId)
     ? get<{

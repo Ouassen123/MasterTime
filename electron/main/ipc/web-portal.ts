@@ -4,7 +4,10 @@
  */
 import { ipcMain, app } from 'electron';
 import { apiErr, apiOk, type ApiResult } from '../../../shared/types';
-import { guard, isObject, type DbGetter } from './helpers';
+import type { DatabaseSync } from 'node:sqlite';
+import { currentUserId, guard, isObject, type DbGetter } from './helpers';
+import { get } from '../db/connection';
+import { changeSessionStatus, moveSession } from '../db/session-edit.service';
 import {
   approvePortalRequest,
   createPortalAccount,
@@ -31,7 +34,9 @@ import {
 } from '../db/admin-mobile.service';
 import {
   getPortalConfig,
+  isPortalConfigured,
   pullFromPortal,
+  pushRequestDecision,
   setPortalConfig,
   testPortalConnection,
 } from '../db/portal-sync.service';
@@ -40,6 +45,71 @@ import {
   stopWebServer,
   webServerStatus,
 } from '../webserver.service';
+
+type Slot = { date: string; start_min: number; end_min: number; room_id: number };
+
+/**
+ * Décision sur une demande de prof. Portail cloud configuré : la décision est
+ * prise SUR LE SERVEUR (là où le prof a fait sa demande → il voit le résultat
+ * dans l'app mobile + avis publié), puis le desktop se resynchronise et
+ * rejoue l'effet sur son EDT local. Demande inconnue du serveur (créée en
+ * local) ou portail non configuré : décision locale comme avant.
+ */
+async function decideRequest(
+  getDb: DbGetter,
+  action: 'approve' | 'reject',
+  id: number,
+  note: string,
+  slot?: Slot,
+): Promise<ApiResult<null>> {
+  const db = getDb();
+  if (!db) return apiErr('Base de données non initialisée.');
+  if (isPortalConfigured(db)) {
+    const info = await pushRequestDecision(db, action, id, note, slot);
+    if (info.published) {
+      await pullFromPortal(db);
+      if (action === 'approve') replayApprovalLocally(db, id, slot);
+      return apiOk(null);
+    }
+    if (!/introuvable/i.test(info.error ?? '')) {
+      return apiErr(info.error ?? 'Portail injoignable.');
+    }
+  }
+  return guard(getDb, (d) =>
+    action === 'approve'
+      ? approvePortalRequest(d, null, id, note, slot)
+      : rejectPortalRequest(d, id, note),
+  );
+}
+
+/** Après approbation côté serveur : même effet sur l'EDT local (ids alignés). */
+function replayApprovalLocally(db: DatabaseSync, id: number, slot?: Slot): void {
+  const r = get<{
+    kind: string;
+    session_id: number;
+    reason: string | null;
+    proposed_date: string | null;
+    proposed_start_min: number | null;
+    proposed_end_min: number | null;
+    proposed_room_id: number | null;
+  }>(db, 'SELECT * FROM session_request WHERE id = ?', id);
+  if (!r) return;
+  const uid = currentUserId(db);
+  const res =
+    r.kind === 'cancel'
+      ? changeSessionStatus(db, uid, r.session_id, {
+          status: 'ANNULEE',
+          reason: r.reason || 'Annulation déclarée par le professeur',
+        })
+      : moveSession(db, uid, r.session_id, {
+          date: slot?.date ?? r.proposed_date ?? undefined,
+          start_min: slot?.start_min ?? r.proposed_start_min ?? undefined,
+          end_min: slot?.end_min ?? r.proposed_end_min ?? undefined,
+          room_id: slot?.room_id ?? r.proposed_room_id ?? undefined,
+          reason: r.reason || 'Report demandé par le professeur',
+        });
+  if (!res.ok) console.warn('[sync] rejeu local de la demande', id, res.error);
+}
 
 /** Chemin du fichier DB — injecté par `main/index.ts`. */
 export interface WebPortalDeps {
@@ -123,27 +193,18 @@ export function registerWebPortalHandlers(
               room_id: Number(s.room_id),
             }
           : undefined;
-      return guard(getDb, (db) =>
-        approvePortalRequest(
-          db,
-          null,
-          Number(payload?.id),
-          typeof payload?.note === 'string' ? payload.note : '',
-          slot,
-        ),
-      );
+      return decideRequest(getDb, 'approve', Number(payload?.id), typeof payload?.note === 'string' ? payload.note : '', slot);
     },
   );
 
   ipcMain.handle(
     'webportal:reject',
     (_e, payload: { id?: unknown; note?: unknown }) =>
-      guard(getDb, (db) =>
-        rejectPortalRequest(
-          db,
-          Number(payload?.id),
-          typeof payload?.note === 'string' ? payload.note : '',
-        ),
+      decideRequest(
+        getDb,
+        'reject',
+        Number(payload?.id),
+        typeof payload?.note === 'string' ? payload.note : '',
       ),
   );
 

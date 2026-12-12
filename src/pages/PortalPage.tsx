@@ -36,6 +36,7 @@ import {
 import type { ColumnsType } from 'antd/es/table';
 import { useTranslation } from 'react-i18next';
 import { api, errorMessage, hasApi } from '../api/client';
+import { MoveSlotModal } from '../components/MoveSlotModal';
 import type {
   PortalAccountRow,
   PortalAdminAccount,
@@ -43,7 +44,7 @@ import type {
   PortalComplaintRow,
   PortalRequestRow,
   ProfessorRow,
-  Room,
+  ProposedSlot,
   WebPortalStatus,
 } from '../../shared/types';
 
@@ -65,7 +66,6 @@ export function PortalPage(): React.JSX.Element {
   const [accounts, setAccounts] = useState<PortalAccountRow[]>([]);
   const [admins, setAdmins] = useState<PortalAdminAccount[]>([]);
   const [profs, setProfs] = useState<ProfessorRow[]>([]);
-  const [rooms, setRooms] = useState<Room[]>([]);
   const [announcements, setAnnouncements] = useState<PortalAnnouncementRow[]>(
     [],
   );
@@ -75,6 +75,7 @@ export function PortalPage(): React.JSX.Element {
   const [cloudPassword, setCloudPassword] = useState('');
   const [cloudHasPassword, setCloudHasPassword] = useState(false);
   const [cloudBusy, setCloudBusy] = useState(false);
+  const [pickReq, setPickReq] = useState<PortalRequestRow | null>(null);
   const [busy, setBusy] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -98,16 +99,14 @@ export function PortalPage(): React.JSX.Element {
   }, []);
 
   const loadAccounts = useCallback(async () => {
-    const [r, p, ro, ad] = await Promise.all([
+    const [r, p, ad] = await Promise.all([
       api().webportal.accounts(),
       api().professors.list(),
-      api().rooms.list(),
       api().webportal.adminAccounts(),
     ]);
     if (ad.ok) setAdmins(ad.data);
     if (r.ok) setAccounts(r.data);
     if (p.ok) setProfs(p.data);
-    if (ro.ok) setRooms(ro.data);
   }, []);
 
   const loadAnnouncements = useCallback(async () => {
@@ -190,95 +189,27 @@ export function PortalPage(): React.JSX.Element {
     void refresh();
   };
 
-  const toMin = (s: string): number => {
-    const [h, m] = s.split(':').map(Number);
-    return (h || 0) * 60 + (m || 0);
-  };
-
   /** Approbation : si le prof n'a pas proposé de créneau, l'admin le choisit. */
   const approveRequest = (r: PortalRequestRow) => {
     if (r.kind === 'move' && !r.proposed_date) {
-      let date = r.session_date;
-      let start = hm(r.session_start_min);
-      let end = hm(r.session_end_min);
-      let roomId = r.session_room_id;
-      Modal.confirm({
-        title: t('portal.pickSlotTitle'),
-        width: 400,
-        content: (
-          <Space direction="vertical" style={{ width: '100%' }}>
-            <div>
-              <Text type="secondary">{t('portal.slotDate')}</Text>
-              <Input
-                type="date"
-                defaultValue={date}
-                onChange={(e) => {
-                  date = e.target.value;
-                }}
-              />
-            </div>
-            <Space>
-              <div>
-                <Text type="secondary">{t('portal.slotStart')}</Text>
-                <Input
-                  type="time"
-                  defaultValue={start}
-                  onChange={(e) => {
-                    start = e.target.value;
-                  }}
-                />
-              </div>
-              <div>
-                <Text type="secondary">{t('portal.slotEnd')}</Text>
-                <Input
-                  type="time"
-                  defaultValue={end}
-                  onChange={(e) => {
-                    end = e.target.value;
-                  }}
-                />
-              </div>
-            </Space>
-            <div>
-              <Text type="secondary">{t('portal.slotRoom')}</Text>
-              <Select
-                style={{ width: '100%' }}
-                showSearch
-                optionFilterProp="label"
-                defaultValue={roomId}
-                options={rooms
-                  .filter((ro) => ro.is_active === 1)
-                  .map((ro) => ({
-                    value: ro.id,
-                    label: `${ro.name}${ro.capacity ? ` (${ro.capacity})` : ''}`,
-                  }))}
-                onChange={(v) => {
-                  roomId = v;
-                }}
-              />
-            </div>
-          </Space>
-        ),
-        onOk: async () => {
-          const res = await api().webportal.approve(r.id, '', {
-            date,
-            start_min: toMin(start),
-            end_min: toMin(end),
-            room_id: roomId,
-          });
-          if (res.ok) {
-            message.success(t('portal.approvedMsg'));
-            void loadRequests();
-            void loadAnnouncements();
-          } else message.error(errorMessage(res));
-        },
-      });
+      setPickReq(r);
       return;
     }
     Modal.confirm({
       title: t('portal.confirmApprove'),
       onOk: () => decide(r.id, 'approve'),
     });
+  };
+
+  const approveWithSlot = async (slot: ProposedSlot) => {
+    if (!pickReq) return;
+    const res = await api().webportal.approve(pickReq.id, '', slot);
+    if (res.ok) {
+      message.success(t('portal.approvedMsg'));
+      setPickReq(null);
+      void loadRequests();
+      void loadAnnouncements();
+    } else message.error(errorMessage(res));
   };
 
   const decide = async (
@@ -1049,6 +980,7 @@ export function PortalPage(): React.JSX.Element {
           },
         ]}
       />
+      <MoveSlotModal request={pickReq} onClose={() => setPickReq(null)} onPick={approveWithSlot} />
     </Space>
   );
 }
