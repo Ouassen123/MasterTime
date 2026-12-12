@@ -3,7 +3,6 @@
  * Authentification par jeton Bearer (stocké dans SecureStore).
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import Constants from 'expo-constants';
 import { secureDelete, secureGet, secureSet } from './storage';
 
 const TOKEN_KEY = 'mt.token';
@@ -36,11 +35,12 @@ export const normalizeUrl = (u: string): string => {
   return /^https?:\/\//i.test(v) ? v : v ? `https://${v}` : '';
 };
 
+/** Serveur fixe : l'utilisateur ne saisit plus que identifiant + mot de passe. */
+export const SERVER_URL = 'https://mastertime.51.170.129.10.sslip.io';
+
 export async function loadSession(): Promise<{ token: string | null; url: string; role: Role }> {
   role = (await AsyncStorage.getItem(ROLE_KEY)) === 'admin' ? 'admin' : 'prof';
-  const savedUrl = (await AsyncStorage.getItem(URL_KEY)) ?? '';
-  const fromConfig = String(process.env.EXPO_PUBLIC_API_URL ?? Constants.expoConfig?.extra?.apiUrl ?? '');
-  baseUrl = normalizeUrl(savedUrl || fromConfig);
+  baseUrl = SERVER_URL;
   token = await secureGet(TOKEN_KEY);
   return { token, url: baseUrl, role };
 }
