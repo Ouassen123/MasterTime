@@ -253,3 +253,37 @@ export interface ProfessorForm {
   phone: string | null;
   is_active: boolean;
 }
+
+// --- Espace responsable de master (gestion des séances) ----------------------
+
+export interface ManagedMaster {
+  id: number;
+  code: string;
+  name: string;
+  temps_amenage: number;
+  level: 'M1' | 'M2';
+}
+export interface WeekSession {
+  id: number;
+  date: string;
+  start_min: number;
+  end_min: number;
+  status: 'PREVUE' | 'REALISEE' | 'ANNULEE' | 'REPORTEE';
+  room_id: number;
+  module_name: string;
+  professor_name: string;
+  room_name: string;
+}
+export interface MasterModuleItem {
+  id: number;
+  module_name: string;
+  professor_name: string;
+  professor_id: number;
+  session_duration_min: number;
+}
+export interface SuggestedSlot {
+  date: string;
+  start_min: number;
+  end_min: number;
+  rooms: { room_id: number; name: string; capacity: number | null }[];
+}

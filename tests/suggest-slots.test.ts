@@ -321,4 +321,27 @@ describe('suggestSessionSlots — propositions de créneaux libres', () => {
     expect(slotAt(r.data, MON, 480)).toBe(true);
     expect(suggestSessionSlots(db, { week_start: MON, master_module_id: 0, session_id: 999 }).ok).toBe(false);
   });
+
+  it('temps aménagé : propose aussi les soirées (18h) ; le temps normal non', () => {
+    const db = freshDb();
+    const f = seedFixture(db);
+    const normal = suggestSessionSlots(db, { week_start: MON, master_module_id: f.mmId, duration_min: 120 });
+    expect(normal.ok && slotAt(normal.data, MON, 1080)).toBe(false);
+    run(db, 'UPDATE master SET temps_amenage = 1');
+    const ta = suggestSessionSlots(db, { week_start: MON, master_module_id: f.mmId, duration_min: 120 });
+    expect(ta.ok).toBe(true);
+    if (!ta.ok) return;
+    expect(slotAt(ta.data, MON, 1080)).toBe(true); // 18:00–20:00
+    expect(slotAt(ta.data, MON, 480)).toBe(true); // la journée reste disponible
+  });
+
+  it('min_date : ignore les jours avant la date donnée', () => {
+    const db = freshDb();
+    const f = seedFixture(db);
+    const r = suggestSessionSlots(db, { week_start: MON, master_module_id: f.mmId, min_date: '2026-10-15' });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.data.every((x) => x.date >= '2026-10-15')).toBe(true);
+    expect(r.data.length).toBeGreaterThan(0);
+  });
 });

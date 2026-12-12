@@ -359,10 +359,12 @@ export function registerWebPortalHandlers(
         }),
   );
 
-  ipcMain.handle('webportal:cloud:sync', async () => {
+  ipcMain.handle('webportal:cloud:sync', async (_e, opts: unknown) => {
     const db = getDb();
     if (!db) return apiErr('Base de données non initialisée.');
-    return pullFromPortal(db);
+    return pullFromPortal(db, {
+      forceSessions: isObject(opts) && opts.forceSessions === true,
+    });
   });
 
   ipcMain.handle('webportal:cloud:test', async () => {

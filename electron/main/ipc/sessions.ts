@@ -25,6 +25,8 @@ import { checkSessionPlacement } from '../db/conflict.service';
 import { get } from '../db/connection';
 import { isValidIsoDate } from '../db/date';
 import {
+  isPortalConfigured,
+  pullFromPortal,
   pushSessionCreate,
   pushSessionDelete,
   pushSessionMove,
@@ -79,6 +81,10 @@ export function registerSessionHandlers(getDb: DbGetter): void {
   ipcMain.handle('sessions:create', async (_e, input: unknown) => {
     if (!isObject(input)) return apiErr('Paramètres invalides.');
     const createInput = input as unknown as SessionCreateInput;
+    // Resynchronise d'abord : une séance créée depuis l'app mobile a pu prendre le
+    // prochain identifiant ; on évite ainsi une collision d'ids entre PC et serveur.
+    const db0 = getDb();
+    if (db0 && isPortalConfigured(db0)) await pullFromPortal(db0).catch(() => undefined);
     const res = guard(getDb, (db) =>
       createSession(db, currentUserId(db), createInput),
     );
@@ -87,6 +93,18 @@ export function registerSessionHandlers(getDb: DbGetter): void {
     const portal = db
       ? await pushSessionCreate(db, createInput)
       : undefined;
+    // Ids différents entre PC et serveur (création simultanée côté mobile) : on garde
+    // la version du serveur et on retire la copie locale pour éviter un doublon.
+    if (db && portal?.serverId && portal.serverId !== res.data.sessionId) {
+      const lid = res.data.sessionId;
+      db.exec('BEGIN');
+      for (const t of ['session_group', 'session_status_history'])
+        db.prepare(`DELETE FROM ${t} WHERE session_id = ?`).run(lid);
+      db.prepare('DELETE FROM session WHERE id = ?').run(lid);
+      db.exec('COMMIT');
+      await pullFromPortal(db).catch(() => undefined);
+      return { ok: true, data: { sessionId: portal.serverId, portal } };
+    }
     return { ok: true, data: { ...res.data, portal } };
   });
 

@@ -104,15 +104,23 @@ export function suggestSessionSlots(
     ),
   ];
 
+  const ta = get<{ ta: number }>(
+    db,
+    'SELECT temps_amenage AS ta FROM master WHERE id = ?',
+    mm.master_id,
+  );
   const grid = freeRoomsGrid(db, {
     week_start: input.week_start.trim(),
     duration_min: duration,
+    // Temps aménagé : soirées et samedi en plus des créneaux de la journée.
+    evening: ta?.ta === 1,
   });
   if (!grid.ok) return apiErr(grid.error);
 
   const out: SuggestedSlot[] = [];
+  const minDate = typeof input.min_date === 'string' ? input.min_date : '';
   for (const day of grid.data.days) {
-    if (day.closed) continue;
+    if (day.closed || day.date < minDate) continue;
     for (const slot of grid.data.slots) {
       const rooms = grid.data.cells[`${day.date}|${slot.start_min}`];
       if (!rooms || rooms.length === 0) continue;

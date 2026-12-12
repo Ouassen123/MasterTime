@@ -565,6 +565,29 @@ export function createHandler({ dbPath, publicDir = DEFAULT_PUBLIC, adminOps = n
     // Rejeu des mutations EDT confirmées sur le desktop (portal-sync) :
     // la séance est retrouvée par son créneau d'origine (`match`), les
     // mêmes gardes BR-10 sont appliquées sur la base du serveur.
+    // --- Espace responsable de master (app mobile) : lecture + mutations par id ---
+    if (p === '/api/admin/masters' && req.method === 'GET') {
+      return json(res, 200, ops.listManagedMasters(db));
+    }
+    if (p === '/api/admin/master-week' && req.method === 'GET') {
+      const week = url.searchParams.get('week') ?? '';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(week)) return json(res, 400, { error: 'Semaine invalide' });
+      return json(res, 200, ops.masterWeek(db, Number(url.searchParams.get('master_id')), week));
+    }
+    if (p === '/api/admin/master-modules' && req.method === 'GET') {
+      return json(res, 200, ops.listMasterModules(db, Number(url.searchParams.get('master_id'))));
+    }
+    if (p === '/api/admin/suggest-slots' && req.method === 'POST') {
+      return out(ops.suggestSessionSlots(db, await readBody(req)));
+    }
+    if (p === '/api/admin/session/move' && req.method === 'POST') {
+      const b = await readBody(req);
+      return out(ops.adminSessionMoveById(db, Number(b.id), b.set ?? {}));
+    }
+    if (p === '/api/admin/session/status' && req.method === 'POST') {
+      const b = await readBody(req);
+      return out(ops.adminSessionStatusById(db, Number(b.id), b.set ?? {}));
+    }
     if (p === '/api/admin/sessions/create' && req.method === 'POST') {
       const b = await readBody(req);
       return out(ops.adminSessionCreate(db, b));

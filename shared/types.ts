@@ -1423,6 +1423,8 @@ export interface FreeRoomsParams {
   week_start: string;
   /** Durée du créneau candidat ∈ {60,90,120,180} — défaut 120. */
   duration_min?: number;
+  /** Temps aménagé : ajoute les créneaux du soir (18h–21h) à ceux de time_slot. */
+  evening?: boolean;
 }
 
 /** Salle libre dans une case de la grille (tri capacité ↑ puis nom). */
@@ -1472,6 +1474,8 @@ export interface SuggestSlotsInput {
   group_ids?: number[];
   /** Déplacement : la séance déplacée est exclue de la comparaison. */
   exclude_session_id?: number;
+  /** Ignore les créneaux avant cette date ('YYYY-MM-DD') — en général aujourd'hui. */
+  min_date?: string;
 }
 
 /** Un créneau où tout est libre : salles candidates triées capacité ↑. */
@@ -1485,6 +1489,8 @@ export interface SuggestedSlot {
 /** Statut de la publication vers le portail cloud après une mutation. */
 export interface PortalPublishInfo {
   published: boolean;
+  /** Création : identifiant de la séance côté serveur (peut différer du local). */
+  serverId?: number;
   /** Message d'erreur si la publication a échoué / est non configurée. */
   error?: string;
 }
@@ -1783,8 +1789,8 @@ export interface WindowApi {
       login?: string;
       password?: string;
     }): Promise<ApiResult<null>>;
-    cloudSync(): Promise<
-      | { ok: true; report: { inserted: number; updated: number; unchanged: number; localOnly: number; skipped: number } }
+    cloudSync(opts?: { forceSessions?: boolean }): Promise<
+      | { ok: true; report: { inserted: number; updated: number; unchanged: number; localOnly: number; skipped: number; sessionsSkipped?: boolean } }
       | { ok: false; error: string }
     >;
     cloudTest(): Promise<{ ok: true } | { ok: false; error: string }>;

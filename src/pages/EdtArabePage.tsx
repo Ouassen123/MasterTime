@@ -95,6 +95,8 @@ export function EdtArabePage(): React.JSX.Element {
   const [slotJob, setSlotJob] = useState<{ s: SessionRow; mode: SlotMode } | null>(null);
   const [addMasterId, setAddMasterId] = useState<number | null>(null);
 
+  /** Régime : tous / temps normal / temps aménagé (الزمن الميسر) seul. */
+  const [regime, setRegime] = useState<'all' | 'normal' | 'amenage'>('all');
   const [semesterId, setSemesterId] = useState<number | undefined>(undefined);
   const [professorId, setProfessorId] = useState<number | undefined>(undefined);
   const [masterId, setMasterId] = useState<number | undefined>(undefined);
@@ -169,10 +171,13 @@ export function EdtArabePage(): React.JSX.Element {
   // Masters proposés dans le filtre : ceux du semestre choisi.
   const semesterMasters = useMemo(
     () =>
-      semesterId == null
-        ? masters
-        : masters.filter((m) => m.semester_id === semesterId),
-    [masters, semesterId],
+      masters.filter(
+        (m) =>
+          (semesterId == null || m.semester_id === semesterId) &&
+          (regime === 'all' ||
+            (regime === 'amenage' ? m.temps_amenage === 1 : m.temps_amenage !== 1)),
+      ),
+    [masters, semesterId, regime],
   );
 
   // --- Une feuille par master ayant des séances cette semaine ---------------
@@ -232,6 +237,20 @@ export function EdtArabePage(): React.JSX.Element {
               value: s.id,
               label: `${s.label} · S${s.ordinal}`,
             }))}
+          />
+          <Text strong>Régime</Text>
+          <Select
+            style={{ width: 190 }}
+            value={regime}
+            onChange={(v) => {
+              setRegime(v);
+              setMasterId(undefined);
+            }}
+            options={[
+              { value: 'all', label: 'Tous' },
+              { value: 'normal', label: 'Temps normal' },
+              { value: 'amenage', label: 'الزمن الميسر seul' },
+            ]}
           />
           <Text strong>Professeur</Text>
           <Select

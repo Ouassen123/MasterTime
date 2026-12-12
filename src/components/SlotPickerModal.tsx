@@ -70,6 +70,7 @@ export function SlotPickerModal(props: {
         week_start: week.format('YYYY-MM-DD'),
         session_id: target.id,
         master_module_id: 0,
+        min_date: dayjs().format('YYYY-MM-DD'),
       })
       .then((r) => (r.ok ? setSlots(r.data) : void message.error(errorMessage(r))))
       .catch((e) => void message.error(errorMessage(e)))

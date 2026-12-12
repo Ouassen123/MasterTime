@@ -52,7 +52,20 @@ function addDays(iso: string, days: number): string {
 }
 
 /** Fenêtres `time_slot` par weekday (0=lun..6=dim), triées. */
-function loadSlotsByWeekday(db: DatabaseSync): Map<number, Interval[]> {
+/** Fenêtre supplémentaire du temps aménagé : soirée 18h–21h, du lundi au samedi. */
+const EVENING_WINDOWS: Interval[][] = [
+  [{ s: 1080, e: 1260 }],
+  [{ s: 1080, e: 1260 }],
+  [{ s: 1080, e: 1260 }],
+  [{ s: 1080, e: 1260 }],
+  [{ s: 1080, e: 1260 }],
+  [{ s: 1080, e: 1260 }],
+];
+
+function loadSlotsByWeekday(
+  db: DatabaseSync,
+  evening = false,
+): Map<number, Interval[]> {
   const map = new Map<number, Interval[]>();
   for (const ts of all<{
     weekday: number;
@@ -65,6 +78,13 @@ function loadSlotsByWeekday(db: DatabaseSync): Map<number, Interval[]> {
     const list = map.get(ts.weekday) ?? [];
     list.push({ s: ts.start_min, e: ts.end_min });
     map.set(ts.weekday, list);
+  }
+  if (evening) {
+    for (let wd = 0; wd < 6; wd++) {
+      const list = map.get(wd) ?? [];
+      list.push(...EVENING_WINDOWS[wd]);
+      map.set(wd, list.sort((a, b) => a.s - b.s));
+    }
   }
   return map;
 }
@@ -99,7 +119,7 @@ export function freeRoomsGrid(
   const weekEnd = addDays(weekStart, 6);
 
   // --- Référentiels ---------------------------------------------------------
-  const slotsByWeekday = loadSlotsByWeekday(db);
+  const slotsByWeekday = loadSlotsByWeekday(db, params?.evening === true);
 
   // Jours fermés par exception calendrier (bornes clampées à la semaine —
   // une plage très longue ne doit pas faire boucler l'expansion).

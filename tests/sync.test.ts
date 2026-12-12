@@ -42,4 +42,13 @@ describe('sync serveur → desktop', () => {
     expect(r3.localOnly).toBe(1);
     expect(pc.prepare('SELECT count(*) c FROM web_professor_account').get()).toMatchObject({ c: 2 });
   });
+
+  it("skip : une table exclue (séances en attente de publication) n'est pas touchée", () => {
+    const srv = fresh();
+    const pc = fresh();
+    acc(srv, 1, 'p1');
+    const r = applySnapshot(pc, exportSnapshot(srv), { skip: ['web_professor_account'] });
+    expect(r.inserted).toBe(0);
+    expect(pc.prepare('SELECT count(*) c FROM web_professor_account').get()).toMatchObject({ c: 0 });
+  });
 });

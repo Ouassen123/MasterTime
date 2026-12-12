@@ -158,6 +158,21 @@ export function PortalPage(): React.JSX.Element {
     setCloudBusy(false);
     if (r.ok) {
       const x = r.report;
+      if (x.sessionsSkipped) {
+        Modal.confirm({
+          title: 'Séances non synchronisées',
+          content:
+            "Des modifications de séances faites sur ce PC n'ont pas pu être publiées sur le serveur (réseau ou conflit). Les séances n'ont donc pas été mises à jour depuis le serveur. Remplacer les séances de ce PC par celles du serveur (les modifications non publiées seront perdues) ?",
+          okText: 'Remplacer par le serveur',
+          okButtonProps: { danger: true },
+          cancelText: 'Garder mes modifications',
+          onOk: async () => {
+            const f = await api().webportal.cloudSync({ forceSessions: true });
+            if (f.ok) void message.success('Séances remplacées par celles du serveur.');
+            else void message.error(f.error);
+          },
+        });
+      }
       void message.success(
         `Sync : ${x.inserted} ajouté(s), ${x.updated} mis à jour, ${x.unchanged} identiques` +
           (x.localOnly ? `, ${x.localOnly} uniquement locaux` : ''),

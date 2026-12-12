@@ -133,6 +133,7 @@ export function AddSessionModal(props: {
         duration_min: duration,
         master_module_id: mmId,
         professor_id: professorId ?? null,
+        min_date: dayjs().format('YYYY-MM-DD'),
       })
       .then((r) => {
         if (r.ok) setSlots(r.data);

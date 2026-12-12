@@ -4,6 +4,11 @@ name: Android APK
 # suffisant pour installer sur un téléphone / tester). Publié dans la release
 # « mobile-latest ».
 on:
+  # Déclenchement par tag : `git tag apk-build-N && git push origin apk-build-N`
+  # (valeurs par défaut ci-dessous) ou manuellement avec des paramètres.
+  push:
+    tags:
+      - 'apk-build-*'
   workflow_dispatch:
     inputs:
       api_url:
@@ -53,7 +58,7 @@ jobs:
 
       - name: Compilation de l'APK
         env:
-          EXPO_PUBLIC_API_URL: ${{ inputs.api_url }}
+          EXPO_PUBLIC_API_URL: ${{ inputs.api_url || 'https://mastertime.51.170.129.10.sslip.io' }}
           # Numéro de build embarqué dans le bundle JS : l'app le compare au
           # version.json de la release pour proposer la mise à jour en un tap.
           EXPO_PUBLIC_BUILD_STAMP: ${{ github.run_number }}
@@ -66,7 +71,7 @@ jobs:
       - name: version.json (détection de mise à jour)
         run: |
           node -e 'const [b,r,m,n]=process.argv.slice(1);console.log(JSON.stringify({build:+b,apk_url:`https://github.com/${r}/releases/download/mobile-latest/MasterTime-Tanger-mobile.apk`,mandatory:m==="true",notes:n}))' \
-            "${{ github.run_number }}" "$GITHUB_REPOSITORY" "${{ inputs.mandatory }}" "${{ inputs.notes }}" > version.json
+            "${{ github.run_number }}" "$GITHUB_REPOSITORY" "${{ inputs.mandatory || 'false' }}" "${{ inputs.notes || 'Gestion des séances depuis le téléphone' }}" > version.json
 
       - uses: actions/upload-artifact@v4
         with:
@@ -76,7 +81,7 @@ jobs:
       - name: Publier dans la release mobile-latest
         env:
           GH_TOKEN: ${{ github.token }}
-          API_URL: ${{ inputs.api_url }}
+          API_URL: ${{ inputs.api_url || 'https://mastertime.51.170.129.10.sslip.io' }}
         run: |
           gh release delete mobile-latest --yes --repo "$GITHUB_REPOSITORY" || true
           gh release create mobile-latest MasterTime-Tanger-mobile.apk version.json \

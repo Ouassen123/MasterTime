@@ -18,6 +18,8 @@ export const SYNC_TABLES: { table: string; pk: string }[] = [
   { table: 'complaint', pk: 'id' },
   { table: 'professor_note', pk: 'id' },
   { table: 'site_setting', pk: 'key' },
+  // Séances : le responsable peut aussi les modifier depuis l'app mobile (serveur).
+  { table: 'session', pk: 'id' },
 ];
 
 export type Snapshot = Record<string, Record<string, unknown>[]>;
@@ -28,6 +30,8 @@ export interface SyncReport {
   unchanged: number;
   localOnly: number;
   skipped: number;
+  /** Séances non synchronisées : des modifications locales attendent d'être publiées. */
+  sessionsSkipped?: boolean;
 }
 
 export function exportSnapshot(db: DatabaseSync): Snapshot {
@@ -41,7 +45,11 @@ export function exportSnapshot(db: DatabaseSync): Snapshot {
   return out;
 }
 
-export function applySnapshot(db: DatabaseSync, snap: Snapshot): SyncReport {
+export function applySnapshot(
+  db: DatabaseSync,
+  snap: Snapshot,
+  opts: { skip?: string[] } = {},
+): SyncReport {
   const rep: SyncReport = {
     inserted: 0,
     updated: 0,
@@ -53,7 +61,7 @@ export function applySnapshot(db: DatabaseSync, snap: Snapshot): SyncReport {
   try {
     for (const { table, pk } of SYNC_TABLES) {
       const rows = snap[table];
-      if (!Array.isArray(rows)) continue;
+      if (!Array.isArray(rows) || opts.skip?.includes(table)) continue;
       const cols = (
         db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]
       ).map((c) => c.name);
@@ -70,10 +78,14 @@ export function applySnapshot(db: DatabaseSync, snap: Snapshot): SyncReport {
           continue;
         }
         try {
+          // UPSERT (pas REPLACE) : ne supprime jamais la ligne → les tables
+          // enfants (historique, groupes, présences) restent intactes.
+          const set = use.filter((c) => c !== pk).map((c) => `${c}=excluded.${c}`);
           db.prepare(
-            `INSERT OR REPLACE INTO ${table} (${use.join(',')}) VALUES (${use
+            `INSERT INTO ${table} (${use.join(',')}) VALUES (${use
               .map(() => '?')
-              .join(',')})`,
+              .join(',')})
+             ON CONFLICT(${pk}) DO ${set.length ? `UPDATE SET ${set.join(',')}` : 'NOTHING'}`,
           ).run(...vals);
           if (local) rep.updated++;
           else rep.inserted++;

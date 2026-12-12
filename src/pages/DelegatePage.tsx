@@ -31,6 +31,7 @@ export function DelegatePage(): React.JSX.Element {
   const [masters, setMasters] = useState<MasterRow[]>([]);
   const [professors, setProfessors] = useState<ProfessorRow[]>([]);
   const [masterId, setMasterId] = useState<number | undefined>();
+  const [regime, setRegime] = useState<'all' | 'normal' | 'amenage'>('all');
   const [week, setWeek] = useState<Dayjs>(() => mondayOf(dayjs()));
   const [sessions, setSessions] = useState<SessionRow[]>([]);
   const [grid, setGrid] = useState<FreeRoomsGrid | null>(null);
@@ -51,7 +52,12 @@ export function DelegatePage(): React.JSX.Element {
     setLoading(true);
     void Promise.all([
       api().timetable.week({ weekStart: weekStr, masterId }),
-      api().timetable.freeRooms({ week_start: weekStr, duration_min: 120 }),
+      api().timetable.freeRooms({
+        week_start: weekStr,
+        duration_min: 120,
+        // Temps aménagé : créneaux du soir inclus.
+        evening: masters.find((m) => m.id === masterId)?.temps_amenage === 1,
+      }),
     ])
       .then(([w, f]) => {
         if (w.ok) setSessions([...w.data].sort((a, b) => a.date.localeCompare(b.date) || a.start_min - b.start_min));
@@ -60,18 +66,19 @@ export function DelegatePage(): React.JSX.Element {
       })
       .catch((e) => void message.error(errorMessage(e)))
       .finally(() => setLoading(false));
-  }, [masterId, weekStr, reload]);
+  }, [masterId, weekStr, reload, masters]);
 
   const master = masters.find((m) => m.id === masterId);
   const masterOptions = useMemo(
     () =>
-      [...masters]
+      masters
+        .filter((m) => regime === 'all' || (regime === 'amenage' ? m.temps_amenage === 1 : m.temps_amenage !== 1))
         .sort((a, b) => a.name.localeCompare(b.name, 'ar'))
         .map((m) => ({
           value: m.id,
           label: `${m.name}${m.level ? ` — ${m.level}` : ''}${m.temps_amenage ? ' (temps aménagé)' : ''}`,
         })),
-    [masters],
+    [masters, regime],
   );
 
   return (
@@ -88,6 +95,20 @@ export function DelegatePage(): React.JSX.Element {
 
       <Card size="small">
         <Space wrap>
+          <Text strong>Régime</Text>
+          <Select
+            style={{ width: 180 }}
+            value={regime}
+            onChange={(v) => {
+              setRegime(v);
+              setMasterId(undefined);
+            }}
+            options={[
+              { value: 'all', label: 'Tous' },
+              { value: 'normal', label: 'Temps normal' },
+              { value: 'amenage', label: 'الزمن الميسر seul' },
+            ]}
+          />
           <Text strong>Master</Text>
           <Select
             style={{ minWidth: 380 }}

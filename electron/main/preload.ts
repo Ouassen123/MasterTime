@@ -540,7 +540,10 @@ const api: WindowApi = {
       password?: string;
     }): Promise<ApiResult<null>> =>
       ipcRenderer.invoke('webportal:cloud:set', cfg),
-    cloudSync: (): ReturnType<WindowApi['webportal']['cloudSync']> => ipcRenderer.invoke('webportal:cloud:sync'),
+    cloudSync: (opts?: {
+      forceSessions?: boolean;
+    }): ReturnType<WindowApi['webportal']['cloudSync']> =>
+      ipcRenderer.invoke('webportal:cloud:sync', opts),
     cloudTest: (): Promise<{ ok: true } | { ok: false; error: string }> =>
       ipcRenderer.invoke('webportal:cloud:test'),
   },

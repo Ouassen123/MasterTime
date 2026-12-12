@@ -125,10 +125,25 @@ export async function testPortalConnection(
   }
 }
 
+/** Vrai tant que des modifications de séances locales n'ont pas pu être publiées. */
+export function isDirty(db: DatabaseSync): boolean {
+  return (
+    get<{ value: string }>(db, "SELECT value FROM setting WHERE key = 'portal_dirty'")
+      ?.value === '1'
+  );
+}
+export function markDirty(db: DatabaseSync, dirty: boolean): void {
+  db.prepare(
+    `INSERT INTO setting (key, value) VALUES ('portal_dirty', ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+  ).run(dirty ? '1' : '0');
+}
+
 async function push(
   db: DatabaseSync,
   path: string,
   body: unknown,
+  track = true,
 ): Promise<PortalPublishInfo> {
   const cfg = getPortalConfig(db);
   try {
@@ -138,15 +153,20 @@ async function push(
       cachedToken = null;
       r = await post(cfg.url, path, await token(cfg), body);
     }
-    if (r.status === 200 && r.body?.ok === true) {
-      return { published: true };
+    if (r.status === 200) {
+      const sid = Number(r.body?.sessionId);
+      return { published: true, serverId: Number.isInteger(sid) && sid > 0 ? sid : undefined };
     }
     const msg =
       typeof r.body?.error === 'string'
         ? r.body.error
         : `HTTP ${r.status}`;
+    // Refus métier du serveur (ex. conflit) : pas de divergence « réseau », mais
+    // le serveur n'a pas la modification → on le note comme non publiée.
+    if (track) markDirty(db, true);
     return { published: false, error: `Portail : ${msg}` };
   } catch (e) {
+    if (track) markDirty(db, true);
     return {
       published: false,
       error: `Portail injoignable : ${(e as Error).message}`,
@@ -214,6 +234,7 @@ export function pushSessionDelete(
  */
 export async function pullFromPortal(
   db: DatabaseSync,
+  opts: { forceSessions?: boolean } = {},
 ): Promise<{ ok: true; report: SyncReport } | { ok: false; error: string }> {
   const cfg = getPortalConfig(db);
   const fetchSnap = async (tok: string): Promise<Response> => {
@@ -238,7 +259,11 @@ export async function pullFromPortal(
     if (!res.ok || !body.data) {
       return { ok: false, error: body.error ?? `HTTP ${res.status}` };
     }
-    return { ok: true, report: applySnapshot(db, body.data) };
+    const hold = isDirty(db) && !opts.forceSessions;
+    const report = applySnapshot(db, body.data, hold ? { skip: ['session'] } : {});
+    if (hold) report.sessionsSkipped = true;
+    else if (opts.forceSessions) markDirty(db, false);
+    return { ok: true, report };
   } catch (e) {
     return { ok: false, error: (e as Error).message };
   }
@@ -256,5 +281,6 @@ export function pushRequestDecision(
   note: string,
   slot?: { date: string; start_min: number; end_min: number; room_id: number },
 ): Promise<PortalPublishInfo> {
-  return push(db, `/api/admin/requests/${action}`, { id, note, slot });
+  // Décision de demande : ne concerne pas l'EDT local → pas de drapeau « non publié ».
+  return push(db, `/api/admin/requests/${action}`, { id, note, slot }, false);
 }

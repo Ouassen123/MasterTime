@@ -112,3 +112,80 @@ export function adminSessionDelete(
   return res;
 }
 
+
+// --- Lecture / mutations par identifiant (app mobile du responsable) ----------
+
+/** Masters gérables : niveau M1/M2 + indicateur « temps aménagé ». */
+export function listManagedMasters(db: DatabaseSync): Record<string, unknown>[] {
+  return db
+    .prepare(
+      `SELECT m.id, m.code, m.name, m.temps_amenage,
+              sem.ordinal AS semester_ordinal,
+              CASE WHEN sem.ordinal <= 2 THEN 'M1' ELSE 'M2' END AS level
+         FROM master m LEFT JOIN semester sem ON sem.id = m.semester_id
+        WHERE m.status = 'ACTIF'
+        ORDER BY m.temps_amenage, m.name`,
+    )
+    .all() as Record<string, unknown>[];
+}
+
+/** Séances d'un master pour la semaine commençant à `weekStart` (lundi). */
+export function masterWeek(
+  db: DatabaseSync,
+  masterId: number,
+  weekStart: string,
+): Record<string, unknown>[] {
+  const end = new Date(`${weekStart}T00:00:00Z`);
+  end.setUTCDate(end.getUTCDate() + 6);
+  return db
+    .prepare(
+      `SELECT s.id, s.date, s.start_min, s.end_min, s.status, s.room_id,
+              mo.name AS module_name, p.full_name AS professor_name, r.name AS room_name
+         FROM session s
+         JOIN master_module mm ON mm.id = s.master_module_id
+         JOIN module mo ON mo.id = mm.module_id
+         JOIN professor p ON p.id = s.professor_id
+         JOIN room r ON r.id = s.room_id
+        WHERE mm.master_id = ? AND s.date BETWEEN ? AND ?
+        ORDER BY s.date, s.start_min`,
+    )
+    .all(masterId, weekStart, end.toISOString().slice(0, 10)) as Record<string, unknown>[];
+}
+
+/** Modules d'un master (pour proposer une séance supplémentaire). */
+export function listMasterModules(
+  db: DatabaseSync,
+  masterId: number,
+): Record<string, unknown>[] {
+  return db
+    .prepare(
+      `SELECT mm.id, mo.name AS module_name, p.full_name AS professor_name,
+              mm.professor_id, mm.session_duration_min
+         FROM master_module mm
+         JOIN module mo ON mo.id = mm.module_id
+         JOIN professor p ON p.id = mm.professor_id
+        WHERE mm.master_id = ?
+        ORDER BY mo.name`,
+    )
+    .all(masterId) as Record<string, unknown>[];
+}
+
+export function adminSessionMoveById(
+  db: DatabaseSync,
+  id: number,
+  set: SessionMoveInput,
+): SessionEditResult {
+  const res = moveSession(db, null, id, set);
+  if (res.ok) notifyTarget(db, id);
+  return res;
+}
+
+export function adminSessionStatusById(
+  db: DatabaseSync,
+  id: number,
+  set: SessionStatusInput,
+): SessionEditResult {
+  const res = changeSessionStatus(db, null, id, set);
+  if (res.ok) notifyTarget(db, id);
+  return res;
+}

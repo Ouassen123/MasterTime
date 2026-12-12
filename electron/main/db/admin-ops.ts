@@ -36,6 +36,12 @@ export {
   adminSessionCreate,
   adminSessionDelete,
   adminSessionMove,
+  adminSessionMoveById,
   adminSessionStatus,
+  adminSessionStatusById,
+  listManagedMasters,
+  listMasterModules,
+  masterWeek,
 } from './session-admin.service';
+export { suggestSessionSlots } from './suggest-slots.service';
 export { exportSnapshot } from './sync.service';
