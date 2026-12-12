@@ -8,7 +8,7 @@
  * Professeur / Master. Avec un prof seul, chaque feuille ne montre que
  * ses séances (dans chacun de ses masters).
  */
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import {
   Button,
   Card,
@@ -95,6 +95,8 @@ export function EdtArabePage(): React.JSX.Element {
   const [professorId, setProfessorId] = useState<number | undefined>(undefined);
   const [masterId, setMasterId] = useState<number | undefined>(undefined);
   const [weekStart, setWeekStart] = useState<Dayjs>(() => mondayOf(dayjs()));
+  /** Nombre de semaines affichées à partir de `weekStart` (semaine + suivantes). */
+  const [weeksCount, setWeeksCount] = useState(1);
 
   // --- Référentiels ---------------------------------------------------------
   useEffect(() => {
@@ -139,19 +141,26 @@ export function EdtArabePage(): React.JSX.Element {
     if (!hasApi()) return;
     setLoading(true);
     const notify = (err: unknown): void => void message.error(errorMessage(err));
-    void api()
-      .timetable.week({
-        weekStart: weekStart.format('YYYY-MM-DD'),
-        masterId,
-        professorId,
-      })
-      .then((r) => {
-        if (r.ok) setSessions(r.data);
-        else notify(r);
+    void Promise.all(
+      Array.from({ length: weeksCount }, (_, i) =>
+        api().timetable.week({
+          weekStart: weekStart.add(i * 7, 'day').format('YYYY-MM-DD'),
+          masterId,
+          professorId,
+        }),
+      ),
+    )
+      .then((results) => {
+        const bad = results.find((r) => !r.ok);
+        if (bad && !bad.ok) notify(bad);
+        else
+          setSessions(
+            results.flatMap((r) => (r.ok ? r.data : [])),
+          );
       })
       .catch(notify)
       .finally(() => setLoading(false));
-  }, [weekStart, masterId, professorId, reloadKey]);
+  }, [weekStart, weeksCount, masterId, professorId, reloadKey]);
 
   // Masters proposés dans le filtre : ceux du semestre choisi.
   const semesterMasters = useMemo(
@@ -177,9 +186,7 @@ export function EdtArabePage(): React.JSX.Element {
       const master = semesterMasters.find((m) => m.id === id);
       if (!master) continue;
       rows.sort(
-        (a, b) =>
-          weekdayOf(a.date) - weekdayOf(b.date) ||
-          a.start_min - b.start_min,
+        (a, b) => a.date.localeCompare(b.date) || a.start_min - b.start_min,
       );
       out.push({ master, rows });
     }
@@ -264,6 +271,15 @@ export function EdtArabePage(): React.JSX.Element {
             icon={<RightOutlined />}
             onClick={() => setWeekStart((w) => w.add(7, 'day'))}
           />
+          <Select
+            style={{ width: 190 }}
+            value={weeksCount}
+            onChange={setWeeksCount}
+            options={[1, 2, 3, 4, 6, 8, 12].map((n) => ({
+              value: n,
+              label: n === 1 ? 'Cette semaine' : `Semaine + ${n - 1} suivante${n > 2 ? 's' : ''}`,
+            }))}
+          />
           <Button
             icon={<PrinterOutlined />}
             onClick={() => window.print()}
@@ -328,8 +344,10 @@ export function EdtArabePage(): React.JSX.Element {
                   <b>المنسق :</b> {master.responsible_name ?? '—'}
                 </span>
                 <span>
-                  <b>الأسبوع :</b>{' '}
+                  <b>{weeksCount > 1 ? 'الفترة :' : 'الأسبوع :'}</b>{' '}
                   {weekStart.format('DD/MM/YYYY')}
+                  {weeksCount > 1 &&
+                    ` → ${weekStart.add(weeksCount * 7 - 1, 'day').format('DD/MM/YYYY')}`}
                 </span>
                 <Button
                   size="small"
@@ -361,9 +379,27 @@ export function EdtArabePage(): React.JSX.Element {
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((s) => (
+                  {rows.map((s, idx) => (
+                    <Fragment key={s.id}>
+                    {weeksCount > 1 &&
+                      (idx === 0 ||
+                        mondayOf(dayjs(rows[idx - 1].date)).format('YYYY-MM-DD') !==
+                          mondayOf(dayjs(s.date)).format('YYYY-MM-DD')) && (
+                        <tr>
+                          <td
+                            colSpan={5}
+                            style={{
+                              ...td,
+                              background: '#f1f5f9',
+                              fontWeight: 700,
+                              textAlign: 'center',
+                            }}
+                          >
+                            الأسبوع : {mondayOf(dayjs(s.date)).format('DD/MM/YYYY')}
+                          </td>
+                        </tr>
+                      )}
                     <tr
-                      key={s.id}
                       style={{ cursor: 'pointer' }}
                       title="Cliquer pour modifier"
                       onClick={() => setDrawerSessionId(s.id)}
@@ -401,6 +437,7 @@ export function EdtArabePage(): React.JSX.Element {
                       </td>
                       <td style={td}>{arRoom(s.room.name)}</td>
                     </tr>
+                    </Fragment>
                   ))}
                 </tbody>
               </table>
