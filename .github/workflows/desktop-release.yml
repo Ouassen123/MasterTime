@@ -34,7 +34,14 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Build + publication (NSIS + latest.yml)
+      - name: Build (NSIS + latest.yml)
+        run: npm run dist -- --publish never
+
+      - name: Publication (une seule release, sans course entre envois)
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npm run dist -- --publish always
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes "MasterTime Tanger $TAG"
+          gh release upload "$TAG" release/latest.yml "release/MasterTime-Tanger-Setup-${TAG#v}.exe" "release/MasterTime-Tanger-Setup-${TAG#v}.exe.blockmap" --clobber
