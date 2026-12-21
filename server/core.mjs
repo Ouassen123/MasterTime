@@ -332,6 +332,14 @@ export function createHandler({ dbPath, publicDir = DEFAULT_PUBLIC, adminOps = n
     return s;
   }
 
+  /** IP réelle du client : derrière le proxy, remoteAddress est toujours
+   * l'IP du pont docker — sans XFF, tous les visiteurs partagent le même
+   * compteur d'échecs et se bloquent mutuellement. */
+  function clientIp(req) {
+    const xff = String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim();
+    return xff || String(req.socket.remoteAddress ?? '');
+  }
+
   /** Throttle commun (8 échecs / 10 min par identifiant ou IP). */
   function throttled(keys) {
     const f = q1(
@@ -346,7 +354,7 @@ export function createHandler({ dbPath, publicDir = DEFAULT_PUBLIC, adminOps = n
     if (p === '/api/admin/login' && req.method === 'POST') {
       const b = await readBody(req);
       const login = String(b.login ?? '').trim().toLowerCase();
-      const keys = [`a:${login}`, `i:${req.socket.remoteAddress ?? ''}`];
+      const keys = [`a:${login}`, `i:${clientIp(req)}`];
       if (throttled(keys)) {
         return json(res, 429, { error: 'Trop de tentatives — réessayez dans quelques minutes' });
       }
@@ -750,7 +758,7 @@ export function createHandler({ dbPath, publicDir = DEFAULT_PUBLIC, adminOps = n
         const b = await readBody(req);
         const login = String(b.login ?? '').trim().toLowerCase();
         // Anti brute-force : 8 échecs / 10 min par identifiant ou par IP.
-        const ip = req.socket.remoteAddress ?? '';
+        const ip = clientIp(req);
         const keys = [`l:${login}`, `i:${ip}`];
         const fails = q1(
           `SELECT COUNT(*) AS n FROM login_attempt
