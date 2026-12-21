@@ -276,6 +276,7 @@ export function EdtArabePage(): React.JSX.Element {
           <Text strong>Master</Text>
           <Select
             style={{ minWidth: 280 }}
+            popupMatchSelectWidth={false}
             allowClear
             showSearch
             optionFilterProp="label"
@@ -284,7 +285,7 @@ export function EdtArabePage(): React.JSX.Element {
             onChange={setMasterId}
             options={semesterMasters.map((m) => ({
               value: m.id,
-              label: `${m.code} — ${m.name}`,
+              label: `${m.code} — ${m.name}${m.temps_amenage ? ' (temps aménagé)' : ''}`,
             }))}
           />
           <Button

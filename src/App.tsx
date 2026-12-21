@@ -9,6 +9,7 @@
  */
 import { Route, Routes } from 'react-router-dom';
 import { AppShell } from './components/AppShell';
+import { AgendaPage } from './pages/AgendaPage';
 import { BackupsPage } from './pages/BackupsPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { EdtArabePage } from './pages/EdtArabePage';
@@ -38,6 +39,7 @@ export default function App(): React.JSX.Element {
         <Route path="emplois-du-temps" element={<TimetablePage />} />
         <Route path="edt-arabe" element={<EdtArabePage />} />
         <Route path="delegues" element={<DelegatePage />} />
+        <Route path="agenda" element={<AgendaPage />} />
         <Route path="generation" element={<GenerationPage />} />
         <Route path="seances" element={<SessionsPage />} />
         <Route path="rapports" element={<ReportsPage />} />

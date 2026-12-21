@@ -220,6 +220,7 @@ export function AddSessionModal(props: {
                 <Text strong>Master</Text>
                 <Select
                   style={{ minWidth: 280 }}
+                  popupMatchSelectWidth={false}
                   showSearch
                   optionFilterProp="label"
                   placeholder="Choisir le master"
@@ -227,7 +228,7 @@ export function AddSessionModal(props: {
                   onChange={(v) => setInnerMasterId(v ?? null)}
                   options={(masters ?? []).map((m) => ({
                     value: m.id,
-                    label: `${m.code} — ${m.name}`,
+                    label: `${m.code} — ${m.name}${m.temps_amenage ? ' (temps aménagé)' : ''}`,
                   }))}
                 />
               </>
@@ -235,6 +236,9 @@ export function AddSessionModal(props: {
             <Text strong>Module</Text>
             <Select
               style={{ minWidth: 300 }}
+              popupMatchSelectWidth={false}
+              showSearch
+              optionFilterProp="label"
               placeholder="Module du master"
               value={mmId}
               onChange={setMmId}

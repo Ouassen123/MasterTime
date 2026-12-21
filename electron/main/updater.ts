@@ -8,8 +8,6 @@ import { app, BrowserWindow, ipcMain } from 'electron';
 import updaterPkg from 'electron-updater';
 import { isMandatoryUpdate, type UpdateInfo } from '../../shared/update-policy';
 
-const { autoUpdater } = updaterPkg;
-
 function send(channel: string, payload?: unknown): void {
   for (const w of BrowserWindow.getAllWindows()) {
     if (!w.isDestroyed()) w.webContents.send(channel, payload);
@@ -25,6 +23,9 @@ function notesText(n: unknown): string {
 }
 
 export function initUpdater(): void {
+  // Accès paresseux : le getter `autoUpdater` exige `app` prête — en dev non
+  // packagé l'accès au moment de l'import fait planter le main.
+  const { autoUpdater } = updaterPkg;
   let pending: UpdateInfo | null = null;
   let downloaded = false;
 

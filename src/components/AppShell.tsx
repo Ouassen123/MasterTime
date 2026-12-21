@@ -14,6 +14,7 @@ import {
   CalendarOutlined,
   DashboardOutlined,
   DatabaseOutlined,
+  FieldTimeOutlined,
   GlobalOutlined,
   HomeOutlined,
   ScheduleOutlined,
@@ -36,7 +37,7 @@ const { Text, Title } = Typography;
 
 type NavKey =
   | 'dashboard' | 'masters' | 'professors' | 'modules' | 'rooms'
-  | 'schedule' | 'edtArabe' | 'delegates' | 'generation' | 'sessions' | 'absences' | 'reports'
+  | 'schedule' | 'edtArabe' | 'delegates' | 'agenda' | 'generation' | 'sessions' | 'absences' | 'reports'
   | 'importExport' | 'portal' | 'settings' | 'backups';
 
 interface NavEntry {
@@ -77,6 +78,12 @@ const NAV: NavEntry[] = [
     path: '/delegues',
     enabled: true,
     icon: <ScheduleOutlined />,
+  },
+  {
+    key: 'agenda',
+    path: '/agenda',
+    enabled: true,
+    icon: <FieldTimeOutlined />,
   },
   {
     key: 'generation',

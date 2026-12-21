@@ -112,6 +112,7 @@ export function DelegatePage(): React.JSX.Element {
           <Text strong>Master</Text>
           <Select
             style={{ minWidth: 380 }}
+            popupMatchSelectWidth={false}
             showSearch
             optionFilterProp="label"
             placeholder="Choisir votre master"
