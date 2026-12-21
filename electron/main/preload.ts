@@ -284,6 +284,9 @@ const api: WindowApi = {
       ipcRenderer.invoke('sessions:setGroups', id, groupIds),
     remove: (id: number): Promise<SessionEditResult> =>
       ipcRenderer.invoke('sessions:remove', id),
+    // Migration 0014 — gèle/libère le créneau d'une séance.
+    setFixed: (id: number, fixed: boolean): Promise<SessionEditResult> =>
+      ipcRenderer.invoke('sessions:setFixed', id, fixed),
     attendanceSheet: (id: number): Promise<ApiResult<ReportExportFile>> =>
       ipcRenderer.invoke('sessions:attendanceSheet', id),
     // P17 — feuille hebdomadaire par master (PDF A4 paysage).

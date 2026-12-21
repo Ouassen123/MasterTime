@@ -61,6 +61,8 @@ export interface SessionDb {
   date: string;
   start_min: number;
   end_min: number;
+  /** 1 = créneau gelé par le responsable (migration 0014). */
+  is_fixed: number;
   status: SessionStatus;
   actual_date: string | null;
   actual_start_min: number | null;
@@ -74,7 +76,7 @@ function getSession(db: DatabaseSync, id: number): SessionDb | undefined {
   return get<SessionDb>(
     db,
     `SELECT s.id, s.master_module_id, s.professor_id, s.room_id,
-            s.date, s.start_min, s.end_min, s.status,
+            s.date, s.start_min, s.end_min, s.status, s.is_fixed,
             s.actual_date, s.actual_start_min, s.actual_end_min, s.comment,
             mm.master_id, mm.student_group_id AS mm_group_id
        FROM session s
@@ -523,6 +525,12 @@ export function planSessionMove(
         '(historique pédagogique).',
     );
   }
+  if (s.is_fixed === 1) {
+    return editErr(
+      'Séance fixée par le responsable : créneau gelé, ' +
+        'déplacement interdit.',
+    );
+  }
   const errors: FieldError[] = [];
   const date = input.date !== undefined ? input.date : s.date;
   const start = input.start_min !== undefined ? input.start_min : s.start_min;
@@ -729,6 +737,14 @@ export function planStatusChange(
   } else if (!ALLOWED_TRANSITIONS[s.status].includes(newStatus)) {
     return editErr(
       `Transition ${s.status} → ${newStatus} non autorisée.`,
+    );
+  }
+  // Séance fixée : report interdit (créneau gelé) — ANNULEE/REALISEE
+  // restent possibles (constat du réel, pas un changement de planning).
+  if (s.is_fixed === 1 && newStatus === 'REPORTEE') {
+    return editErr(
+      'Séance fixée par le responsable : report interdit ' +
+        '(créneau gelé).',
     );
   }
 
@@ -990,6 +1006,11 @@ export function deleteSession(
         '(historique pédagogique).',
     );
   }
+  if (s.is_fixed === 1) {
+    return editErr(
+      'Séance fixée par le responsable : suppression interdite.',
+    );
+  }
   if (s.date < today) {
     return editErr(
       'Une séance passée ne peut pas être supprimée : annulez-la ou ' +
@@ -1016,6 +1037,49 @@ export function deleteSession(
     run(db, 'DELETE FROM session_attendance WHERE session_id = ?', id);
     run(db, 'DELETE FROM student_attendance WHERE session_id = ?', id);
     run(db, 'DELETE FROM session WHERE id = ?', id);
+  });
+  return editOk(id);
+}
+
+/**
+ * Fixe / libère une séance (migration 0014) : créneau gelé par le
+ * responsable — déplacement, report et suppression refusés tant que
+ * `is_fixed = 1`. L'écriture est auditée (UPDATE session).
+ */
+export function setSessionFixed(
+  db: DatabaseSync,
+  userId: number | null,
+  id: number,
+  fixed: boolean,
+): SessionEditResult {
+  const s = getSession(db, id);
+  if (!s) return editErr('Séance introuvable.');
+  if (s.is_fixed === (fixed ? 1 : 0)) {
+    return editErr(
+      fixed ? 'La séance est déjà fixée.' : 'La séance n’est pas fixée.',
+    );
+  }
+  withAudit(db, userId, 'UPDATE', 'session', id, () => {
+    run(
+      db,
+      `UPDATE session SET is_fixed = ?, updated_at = datetime('now')
+       WHERE id = ?`,
+      fixed ? 1 : 0,
+      id,
+    );
+    run(
+      db,
+      `INSERT INTO session_status_history
+         (session_id, old_status, new_status, changed_by, reason)
+       VALUES (?, ?, ?, ?, ?)`,
+      id,
+      s.status,
+      s.status,
+      userId,
+      fixed
+        ? 'Séance fixée par le responsable (créneau gelé)'
+        : 'Séance libérée (créneau modifiable)',
+    );
   });
   return editOk(id);
 }

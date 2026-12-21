@@ -269,6 +269,8 @@ export interface WeekSession {
   start_min: number;
   end_min: number;
   status: 'PREVUE' | 'REALISEE' | 'ANNULEE' | 'REPORTEE';
+  /** 1 = créneau gelé par le responsable (migration 0014). */
+  is_fixed: number;
   room_id: number;
   module_name: string;
   professor_name: string;

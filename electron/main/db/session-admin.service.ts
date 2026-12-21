@@ -23,6 +23,7 @@ import {
   createSession,
   deleteSession,
   moveSession,
+  setSessionFixed,
 } from './session-edit.service';
 
 /** Clé de repérage d'une séance entre les deux bases (avant mutation). */
@@ -112,6 +113,19 @@ export function adminSessionDelete(
   return res;
 }
 
+/** Fixe / libère le créneau d'une séance (migration 0014, match serveur). */
+export function adminSessionSetFixed(
+  db: DatabaseSync,
+  match: SessionMatch,
+  fixed: boolean,
+): SessionEditResult {
+  const s = findByMatch(db, match);
+  if (!s) {
+    return { ok: false, error: 'Séance introuvable sur le serveur.' };
+  }
+  return setSessionFixed(db, null, s.id, fixed === true);
+}
+
 
 // --- Lecture / mutations par identifiant (app mobile du responsable) ----------
 
@@ -139,7 +153,7 @@ export function masterWeek(
   end.setUTCDate(end.getUTCDate() + 6);
   return db
     .prepare(
-      `SELECT s.id, s.date, s.start_min, s.end_min, s.status, s.room_id,
+      `SELECT s.id, s.date, s.start_min, s.end_min, s.status, s.room_id, s.is_fixed,
               mo.name AS module_name, p.full_name AS professor_name, r.name AS room_name
          FROM session s
          JOIN master_module mm ON mm.id = s.master_module_id
@@ -188,4 +202,13 @@ export function adminSessionStatusById(
   const res = changeSessionStatus(db, null, id, set);
   if (res.ok) notifyTarget(db, id);
   return res;
+}
+
+/** Fixe / libère par identifiant (app mobile du responsable). */
+export function adminSessionSetFixedById(
+  db: DatabaseSync,
+  id: number,
+  fixed: boolean,
+): SessionEditResult {
+  return setSessionFixed(db, null, id, fixed === true);
 }

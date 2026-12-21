@@ -66,7 +66,7 @@ function addDays(iso: string, days: number): string {
 function sessionSelectSql(extraCols = ''): string {
   return `
   SELECT s.id,${extraCols ? `\n         ${extraCols},` : ''}
-         s.date, s.start_min, s.end_min, s.status, s.comment,
+         s.date, s.start_min, s.end_min, s.status, s.comment, s.is_fixed,
          m.id AS master_id, m.code AS master_code, m.name AS master_name,
          m.temps_amenage AS master_temps_amenage,
          CASE WHEN sem2.ordinal BETWEEN 1 AND 2 THEN 'M1'
@@ -100,6 +100,7 @@ interface SessionSqlRow {
   end_min: number;
   status: SessionStatus;
   comment: string | null;
+  is_fixed: number;
   master_id: number;
   master_code: string;
   master_name: string;
@@ -136,6 +137,7 @@ function toSessionRow(r: SessionSqlRow, today: string): SessionRow {
     professor: { id: r.professor_id, full_name: r.professor_name },
     room: { id: r.room_id, name: r.room_name, capacity: r.room_capacity },
     group_name: r.group_name,
+    is_fixed: r.is_fixed,
   };
 }
 

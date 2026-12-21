@@ -158,30 +158,50 @@ export function DelegatePage(): React.JSX.Element {
                   { title: 'Salle', render: (_: unknown, s: SessionRow) => s.room.name },
                   {
                     title: 'Statut',
-                    render: (_: unknown, s: SessionRow) =>
-                      s.effective_status === 'ANNULEE' ? (
-                        <Tag color="red">Annulée</Tag>
-                      ) : s.effective_status === 'REPORTEE' ? (
-                        <Tag color="gold">Reportée</Tag>
-                      ) : s.effective_status === 'REALISEE' ? (
-                        <Tag color="green">Réalisée</Tag>
-                      ) : (
-                        <Tag>Prévue</Tag>
-                      ),
+                    render: (_: unknown, s: SessionRow) => (
+                      <Space size={4} wrap>
+                        {s.effective_status === 'ANNULEE' ? (
+                          <Tag color="red">Annulée</Tag>
+                        ) : s.effective_status === 'REPORTEE' ? (
+                          <Tag color="gold">Reportée</Tag>
+                        ) : s.effective_status === 'REALISEE' ? (
+                          <Tag color="green">Réalisée</Tag>
+                        ) : (
+                          <Tag>Prévue</Tag>
+                        )}
+                        {s.is_fixed === 1 && <Tag color="blue">Fixée 🔒</Tag>}
+                      </Space>
+                    ),
                   },
                   {
                     title: 'Action',
-                    render: (_: unknown, s: SessionRow) =>
-                      s.status === 'PREVUE' || s.status === 'REPORTEE' ? (
-                        <Space>
-                          <Button size="small" type="primary" ghost onClick={() => setJob({ s, mode: 'postpone' })}>
-                            Reporter
-                          </Button>
-                          <Button size="small" onClick={() => setJob({ s, mode: 'move' })}>
-                            Changer le créneau
-                          </Button>
-                        </Space>
-                      ) : null,
+                    render: (_: unknown, s: SessionRow) => (
+                      <Space>
+                        {(s.status === 'PREVUE' || s.status === 'REPORTEE') &&
+                          s.is_fixed !== 1 && (
+                            <>
+                              <Button size="small" type="primary" ghost onClick={() => setJob({ s, mode: 'postpone' })}>
+                                Reporter
+                              </Button>
+                              <Button size="small" onClick={() => setJob({ s, mode: 'move' })}>
+                                Changer le créneau
+                              </Button>
+                            </>
+                          )}
+                        <Button
+                          size="small"
+                          type="text"
+                          title={s.is_fixed === 1 ? 'Libérer le créneau' : 'Fixer le créneau'}
+                          onClick={async () => {
+                            const res = await api().sessions.setFixed(s.id, s.is_fixed !== 1);
+                            if (res.ok) setReload((k) => k + 1);
+                            else message.error(res.error);
+                          }}
+                        >
+                          {s.is_fixed === 1 ? '🔒' : '🔓'}
+                        </Button>
+                      </Space>
+                    ),
                   },
                 ]}
               />

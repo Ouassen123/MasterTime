@@ -202,6 +202,9 @@ const ar = {
   statusPostponed: "مؤجلة",
   statusCancelled: "ملغاة",
   statusDone: "منجزة",
+  fixedTag: "مثبتة",
+  fixAction: "تثبيت الموعد",
+  unfixAction: "فك التثبيت",
   manageSessions: "تدبير الحصص",
   noteSuggestionsLabel: "اقتراحات جاهزة",
   noteSuggestions: [
@@ -409,6 +412,9 @@ const fr: typeof ar = {
   statusPostponed: "Reportée",
   statusCancelled: "Annulée",
   statusDone: "Réalisée",
+  fixedTag: "Fixée",
+  fixAction: "Fixer le créneau",
+  unfixAction: "Libérer le créneau",
   manageSessions: "Gérer les séances",
   noteSuggestionsLabel: "Suggestions prêtes",
   noteSuggestions: [

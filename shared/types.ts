@@ -494,6 +494,8 @@ export interface SessionRow {
   room: { id: number; name: string; capacity: number | null };
   /** Groupe mm.student_group + groupes session_group (', '-joinés). */
   group_name: string | null;
+  /** 1 = créneau gelé par le responsable — déplacement/report/suppression refusés. */
+  is_fixed: number;
 }
 
 /** Entrée d'historique de statut (session_status_history + nom du profil). */
@@ -1607,6 +1609,8 @@ export interface WindowApi {
     ): Promise<SessionEditResult>;
     setGroups(id: number, groupIds: number[]): Promise<SessionEditResult>;
     remove(id: number): Promise<SessionEditResult>;
+    /** Gèle/libère le créneau d'une séance (migration 0014). */
+    setFixed(id: number, fixed: boolean): Promise<SessionEditResult>;
     /**
      * Feuille de présence imprimable (P14) — le main génère le HTML,
      * le rend en PDF (`printToPDF`) et ouvre la boîte d'enregistrement.

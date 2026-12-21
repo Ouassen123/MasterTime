@@ -78,6 +78,8 @@ interface SessionInfo {
   /** Année universitaire du master (règle EXTERNAL). */
   year_id: number;
   mm_group_id: number | null;
+  /** 1 = créneau gelé par le responsable (jamais déplacée). */
+  is_fixed: number;
   /** « module — master » (affichage). */
   label: string;
   /** Kinds ROOM/EXTERNAL détectés lors de la passe initiale. */
@@ -109,7 +111,7 @@ function loadWorld(db: DatabaseSync): SimWorld {
   const sessions = all<SessionRowSql>(
     db,
     `SELECT s.id, s.date, s.start_min, s.end_min, s.room_id,
-            r.name AS room_name, s.professor_id,
+            r.name AS room_name, s.professor_id, s.is_fixed,
             mm.master_id, ma.academic_year_id AS year_id,
             mm.student_group_id AS mm_group_id,
             mo.name || ' — ' || ma.name AS label
@@ -278,6 +280,18 @@ function computePreview(db: DatabaseSync): RoomReassignPreview {
     // Re-check monde simulé : un déplacement antérieur a pu résorber le
     // conflit (l'autre membre d'une paire ROOM reste alors en place).
     if (!roomConflict(w, s) && !extConflict(w, s)) continue;
+    // Séance fixée : créneau gelé par le responsable — jamais déplacée.
+    if (s.is_fixed === 1) {
+      skipped.push({
+        session_id: s.id,
+        label: s.label,
+        date: s.date,
+        start_min: s.start_min,
+        end_min: s.end_min,
+        reason: 'Séance fixée par le responsable : créneau gelé.',
+      });
+      continue;
+    }
     const target = pickRoom(w, s);
     if (target == null) {
       const effectif = effectifOf(w, s.id);

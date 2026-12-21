@@ -87,7 +87,15 @@
     "deleteRefused": "Suppression refusée",
     "refusedBody": "Ce module est utilisé par {{count}} master-module(s) lié(s) : suppression impossible."
   },
-  "weekdays": ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"],
+  "weekdays": [
+    "Lundi",
+    "Mardi",
+    "Mercredi",
+    "Jeudi",
+    "Vendredi",
+    "Samedi",
+    "Dimanche"
+  ],
   "sessionStatus": {
     "PREVUE": "Prévue",
     "REALISEE": "Réalisée",
@@ -385,7 +393,8 @@
       "professor": "Professeur",
       "reason": "Motif (optionnel)",
       "saved": "Séance mise à jour.",
-      "lockedRealisee": "Une séance réalisée est verrouillée — utilisez « Corriger le statut » pour ajuster sa réalisation."
+      "lockedRealisee": "Une séance réalisée est verrouillée — utilisez « Corriger le statut » pour ajuster sa réalisation.",
+      "lockedFixed": "Séance fixée par le responsable : créneau gelé."
     },
     "status": {
       "action": "Statut",
@@ -431,6 +440,15 @@
       "noStudents": "Aucun étudiant enregistré pour cette séance : elle sera simplement marquée réalisée (comptage impossible).",
       "saved": "Feuille enregistrée : séance réalisée, {{marked}} présence(s) saisie(s).",
       "savedEmpty": "Feuille enregistrée : séance marquée réalisée."
+    },
+    "fixedTag": "Fixée",
+    "fix": {
+      "action": "Fixer le créneau",
+      "done": "Séance fixée : créneau gelé."
+    },
+    "unfix": {
+      "action": "Libérer le créneau",
+      "done": "Séance libérée : créneau modifiable."
     }
   },
   "generation": {

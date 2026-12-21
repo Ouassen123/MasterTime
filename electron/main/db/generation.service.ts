@@ -606,6 +606,7 @@ export function generate(
          JOIN master_module mm ON mm.id = s.master_module_id
         WHERE s.status = 'PREVUE' AND s.date >= ?
           AND s.date <= min(?, mm.sched_end)
+          AND s.is_fixed = 0
           AND s.master_module_id IN (${works.map(() => '?').join(',')})
         ORDER BY s.date, s.start_min, s.id`,
       today,

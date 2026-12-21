@@ -71,6 +71,19 @@ export default function AdminSessionsScreen(): React.JSX.Element {
   const statusLabel = (s: WeekSession['status']): string =>
     s === 'ANNULEE' ? t.statusCancelled : s === 'REPORTEE' ? t.statusPostponed : s === 'REALISEE' ? t.statusDone : t.statusPlanned;
 
+  /** Gèle / libère le créneau (migration 0014) puis recharge la semaine. */
+  const toggleFixed = async (s: WeekSession): Promise<void> => {
+    try {
+      await api('/api/admin/session/fixed', {
+        method: 'POST',
+        body: { id: s.id, fixed: s.is_fixed !== 1 },
+      });
+      await loadWeek();
+    } catch (e) {
+      setErr(msg(e));
+    }
+  };
+
   return (
     <Screen>
       <ScrollView
@@ -127,15 +140,28 @@ export default function AdminSessionsScreen(): React.JSX.Element {
                 <T bold>{s.module_name}</T>
                 <T muted size={13}>{`${dayLabel(s.date)} · ${hmr(s.start_min, s.end_min)}`}</T>
                 <T muted size={13}>{`${s.professor_name} · ${roomName(s.room_name, locale)}`}</T>
-                <T size={12} style={{ color: s.status === 'ANNULEE' ? colors.danger : s.status === 'REPORTEE' ? colors.gold : colors.ok, marginVertical: 4 }}>
-                  {statusLabel(s.status)}
-                </T>
-                {(s.status === 'PREVUE' || s.status === 'REPORTEE') && (
-                  <View style={{ flexDirection: 'row', gap: 8 }}>
-                    <Btn small label={t.postponeBtn} onPress={() => setSheet({ mode: 'postpone', session: s })} />
-                    <Btn small kind="ghost" label={t.changeSlotBtn} onPress={() => setSheet({ mode: 'move', session: s })} />
-                  </View>
-                )}
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginVertical: 4 }}>
+                  <T size={12} style={{ color: s.status === 'ANNULEE' ? colors.danger : s.status === 'REPORTEE' ? colors.gold : colors.ok }}>
+                    {statusLabel(s.status)}
+                  </T>
+                  {s.is_fixed === 1 && (
+                    <T size={12} style={{ color: colors.primary }}>{`🔒 ${t.fixedTag}`}</T>
+                  )}
+                </View>
+                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                  {(s.status === 'PREVUE' || s.status === 'REPORTEE') && s.is_fixed !== 1 && (
+                    <>
+                      <Btn small label={t.postponeBtn} onPress={() => setSheet({ mode: 'postpone', session: s })} />
+                      <Btn small kind="ghost" label={t.changeSlotBtn} onPress={() => setSheet({ mode: 'move', session: s })} />
+                    </>
+                  )}
+                  <Btn
+                    small
+                    kind="ghost"
+                    label={s.is_fixed === 1 ? `🔒 ${t.unfixAction}` : `🔓 ${t.fixAction}`}
+                    onPress={() => void toggleFixed(s)}
+                  />
+                </View>
               </Card>
             ))}
           </>

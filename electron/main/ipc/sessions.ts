@@ -29,6 +29,7 @@ import {
   pullFromPortal,
   pushSessionCreate,
   pushSessionDelete,
+  pushSessionFixed,
   pushSessionMove,
   pushSessionStatus,
   type SessionMatch,
@@ -38,6 +39,7 @@ import {
   createSession,
   deleteSession,
   moveSession,
+  setSessionFixed,
   setSessionGroups,
 } from '../db/session-edit.service';
 import { recordAttendanceSheet } from '../db/sheet-entry.service';
@@ -149,6 +151,21 @@ export function registerSessionHandlers(getDb: DbGetter): void {
           setSessionGroups(db, currentUserId(db), id, groupIds),
         ),
   );
+
+  ipcMain.handle('sessions:setFixed', async (_e, id: unknown, fixed: unknown) => {
+    if (!isId(id) || typeof fixed !== 'boolean') {
+      return apiErr('Paramètres invalides.');
+    }
+    const db = getDb();
+    const match = db ? matchOf(db, id) : undefined;
+    const res = guard(getDb, (db2) =>
+      setSessionFixed(db2, currentUserId(db2), id, fixed),
+    );
+    if (!res.ok) return res;
+    const portal =
+      db && match ? await pushSessionFixed(db, match, fixed) : undefined;
+    return { ok: true, data: { ...res.data, portal } };
+  });
 
   ipcMain.handle('sessions:remove', async (_e, id: unknown) => {
     if (!isId(id)) return apiErr('Paramètre invalide.');

@@ -588,6 +588,10 @@ export function createHandler({ dbPath, publicDir = DEFAULT_PUBLIC, adminOps = n
       const b = await readBody(req);
       return out(ops.adminSessionStatusById(db, Number(b.id), b.set ?? {}));
     }
+    if (p === '/api/admin/session/fixed' && req.method === 'POST') {
+      const b = await readBody(req);
+      return out(ops.adminSessionSetFixedById(db, Number(b.id), b.fixed === true));
+    }
     if (p === '/api/admin/sessions/create' && req.method === 'POST') {
       const b = await readBody(req);
       return out(ops.adminSessionCreate(db, b));
@@ -603,6 +607,10 @@ export function createHandler({ dbPath, publicDir = DEFAULT_PUBLIC, adminOps = n
     if (p === '/api/admin/sessions/delete' && req.method === 'POST') {
       const b = await readBody(req);
       return out(ops.adminSessionDelete(db, b.match ?? {}));
+    }
+    if (p === '/api/admin/sessions/fixed' && req.method === 'POST') {
+      const b = await readBody(req);
+      return out(ops.adminSessionSetFixed(db, b.match ?? {}, b.fixed === true));
     }
     if (p === '/api/admin/site-settings' && req.method === 'GET') {
       return out(ops.getSiteSettings(db));

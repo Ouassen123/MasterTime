@@ -40,8 +40,10 @@ import {
   DownOutlined,
   EditOutlined,
   FileDoneOutlined,
+  LockOutlined,
   PrinterOutlined,
   TeamOutlined,
+  UnlockOutlined,
   WarningOutlined,
 } from '@ant-design/icons';
 import type { FormInstance } from 'antd';
@@ -777,6 +779,7 @@ export function SessionDrawer(props: {
   const detailReq = useRef(0);
 
   const [mutating, setMutating] = useState(false);
+  const [fixing, setFixing] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [statusAction, setStatusAction] = useState<
     'REALISEE' | 'REPORTEE' | 'ANNULEE' | 'CORRECTIVE' | null
@@ -926,10 +929,11 @@ export function SessionDrawer(props: {
       { key: 'REALISEE', label: t('sessions.status.toRealisee') },
     ];
     if (st === 'PREVUE' || st === 'REPORTEE') {
-      items.push(
-        { key: 'REPORTEE', label: t('sessions.status.toReportee') },
-        { key: 'ANNULEE', label: t('sessions.status.toAnnulee') },
-      );
+      // Séance fixée : report interdit (créneau gelé) — annulation ok.
+      if (detail.session.is_fixed !== 1) {
+        items.push({ key: 'REPORTEE', label: t('sessions.status.toReportee') });
+      }
+      items.push({ key: 'ANNULEE', label: t('sessions.status.toAnnulee') });
     }
     if (st === 'ANNULEE' || st === 'REPORTEE') {
       items.push({ key: 'PREVUE', label: t('sessions.status.toPrevue') });
@@ -1120,6 +1124,27 @@ export function SessionDrawer(props: {
     }
   };
 
+  // -- Fixer / libérer (migration 0014) --
+
+  const toggleFixed = async (): Promise<void> => {
+    if (!detail) return;
+    const fixingNext = detail.session.is_fixed !== 1;
+    setFixing(true);
+    try {
+      const res = await api().sessions.setFixed(detail.session.id, fixingNext);
+      applyEditResult(
+        res,
+        fixingNext ? t('sessions.fix.done') : t('sessions.unfix.done'),
+        undefined,
+        refreshDetail,
+      );
+    } catch (err) {
+      void message.error(errorMessage(err));
+    } finally {
+      setFixing(false);
+    }
+  };
+
   return (
     <>
       <Drawer
@@ -1137,15 +1162,20 @@ export function SessionDrawer(props: {
             <Space wrap>
               <Tooltip
                 title={
-                  detail.session.status === 'REALISEE'
-                    ? t('sessions.edit.lockedRealisee')
-                    : undefined
+                  detail.session.is_fixed === 1
+                    ? t('sessions.edit.lockedFixed')
+                    : detail.session.status === 'REALISEE'
+                      ? t('sessions.edit.lockedRealisee')
+                      : undefined
                 }
               >
                 <Button
                   icon={<EditOutlined />}
                   onClick={openEdit}
-                  disabled={detail.session.status === 'REALISEE'}
+                  disabled={
+                    detail.session.status === 'REALISEE' ||
+                    detail.session.is_fixed === 1
+                  }
                 >
                   {t('sessions.edit.action')}
                 </Button>
@@ -1182,11 +1212,29 @@ export function SessionDrawer(props: {
                   {t('sessions.sheetEntry.action')}
                 </Button>
               )}
+              {/* Migration 0014 — fixe/libère le créneau (auditée). */}
+              <Button
+                icon={
+                  detail.session.is_fixed === 1 ? (
+                    <LockOutlined />
+                  ) : (
+                    <UnlockOutlined />
+                  )
+                }
+                loading={fixing}
+                onClick={() => void toggleFixed()}
+              >
+                {detail.session.is_fixed === 1
+                  ? t('sessions.unfix.action')
+                  : t('sessions.fix.action')}
+              </Button>
               <Tooltip
                 title={
-                  detail.session.status === 'REALISEE'
-                    ? t('sessions.edit.lockedRealisee')
-                    : undefined
+                  detail.session.is_fixed === 1
+                    ? t('sessions.edit.lockedFixed')
+                    : detail.session.status === 'REALISEE'
+                      ? t('sessions.edit.lockedRealisee')
+                      : undefined
                 }
               >
                 <Popconfirm
@@ -1200,7 +1248,10 @@ export function SessionDrawer(props: {
                   <Button
                     danger
                     icon={<DeleteOutlined />}
-                    disabled={detail.session.status === 'REALISEE'}
+                    disabled={
+                      detail.session.status === 'REALISEE' ||
+                      detail.session.is_fixed === 1
+                    }
                   >
                     {t('sessions.delete.action')}
                   </Button>
@@ -1219,6 +1270,11 @@ export function SessionDrawer(props: {
                 <Tag color={STATUS_COLORS[detail.session.effective_status]}>
                   {t(`sessionStatus.${detail.session.effective_status}`)}
                 </Tag>
+                {detail.session.is_fixed === 1 && (
+                  <Tag color="blue">
+                    <LockOutlined /> {t('sessions.fixedTag')}
+                  </Tag>
+                )}
               </Descriptions.Item>
               <Descriptions.Item label={t('timetable.detail.module')}>
                 <span dir="auto">

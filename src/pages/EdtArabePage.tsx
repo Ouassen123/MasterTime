@@ -202,6 +202,13 @@ export function EdtArabePage(): React.JSX.Element {
     return out.sort((a, b) => a.master.name.localeCompare(b.master.name, 'ar'));
   }, [sessions, semesterMasters]);
 
+  /** Gèle / libère une séance (migration 0014) puis recharge. */
+  const toggleFixed = async (s: SessionRow): Promise<void> => {
+    const res = await api().sessions.setFixed(s.id, s.is_fixed !== 1);
+    if (res.ok) setReloadKey((k) => k + 1);
+    else message.error(res.error);
+  };
+
   const semesterOf = (m: MasterRow): string => {
     const sem = ctx?.semesters.find((s) => s.id === m.semester_id);
     return sem ? (AR_ORDINALS[sem.ordinal - 1] ?? sem.label) : '—';
@@ -448,6 +455,11 @@ export function EdtArabePage(): React.JSX.Element {
                             مؤجلة
                           </Tag>
                         )}
+                        {s.is_fixed === 1 && (
+                          <Tag color="blue" style={{ marginInlineStart: 6 }}>
+                            مثبتة 🔒
+                          </Tag>
+                        )}
                       </td>
                       <td style={td}>{s.professor.full_name}</td>
                       <td style={td}>
@@ -461,16 +473,31 @@ export function EdtArabePage(): React.JSX.Element {
                       </td>
                       <td style={td}>{arRoom(s.room.name)}</td>
                       <td style={{ ...td, whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
-                        {(s.status === 'PREVUE' || s.status === 'REPORTEE') && (
-                          <Space size={4}>
-                            <Button size="small" onClick={() => setSlotJob({ s, mode: 'postpone' })}>
-                              تأجيل
-                            </Button>
-                            <Button size="small" onClick={() => setSlotJob({ s, mode: 'move' })}>
-                              تغيير
-                            </Button>
-                          </Space>
-                        )}
+                        <Space size={4}>
+                          {(s.status === 'PREVUE' || s.status === 'REPORTEE') &&
+                            s.is_fixed !== 1 && (
+                              <>
+                                <Button size="small" onClick={() => setSlotJob({ s, mode: 'postpone' })}>
+                                  تأجيل
+                                </Button>
+                                <Button size="small" onClick={() => setSlotJob({ s, mode: 'move' })}>
+                                  تغيير
+                                </Button>
+                              </>
+                            )}
+                          <Button
+                            size="small"
+                            type="text"
+                            title={
+                              s.is_fixed === 1
+                                ? 'فك التثبيت (rendre modifiable)'
+                                : 'تثبيت (geler le créneau)'
+                            }
+                            onClick={() => toggleFixed(s)}
+                          >
+                            {s.is_fixed === 1 ? '🔒' : '🔓'}
+                          </Button>
+                        </Space>
                       </td>
                     </tr>
                     </Fragment>

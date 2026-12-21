@@ -228,6 +228,15 @@ export function pushSessionDelete(
   return push(db, '/api/admin/sessions/delete', { match });
 }
 
+/** Gel / libération du créneau (migration 0014) → rejoué côté serveur. */
+export function pushSessionFixed(
+  db: DatabaseSync,
+  match: SessionMatch,
+  fixed: boolean,
+): Promise<PortalPublishInfo> {
+  return push(db, '/api/admin/sessions/fixed', { match, fixed });
+}
+
 /**
  * Tire les données « vivantes » du serveur (comptes, demandes, avis…) dans la
  * base locale. Le serveur gagne en cas de divergence.

@@ -37,6 +37,8 @@ export {
   adminSessionDelete,
   adminSessionMove,
   adminSessionMoveById,
+  adminSessionSetFixed,
+  adminSessionSetFixedById,
   adminSessionStatus,
   adminSessionStatusById,
   listManagedMasters,

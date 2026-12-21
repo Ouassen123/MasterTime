@@ -21,6 +21,7 @@ import {
   createSession,
   deleteSession,
   moveSession,
+  setSessionFixed,
   setSessionGroups,
 } from '../electron/main/db/session-edit.service';
 import type { SessionStatus } from '../shared/types';
@@ -1340,5 +1341,50 @@ describe('deleteSession', () => {
     // today avant la date de la séance → suppression acceptée.
     expect(deleteSession(db, u, sid, '2026-10-01').ok).toBe(true);
     expect(get(db, 'SELECT id FROM session WHERE id = ?', sid)).toBeUndefined();
+  });
+});
+
+describe('séances fixées (migration 0014)', () => {
+  const future = '2027-06-14'; // lundi — futur pour deleteSession (borne passé)
+
+  it('déplacement, report et suppression refusés ; REALISEE/ANNULEE autorisés', () => {
+    const db = freshDb();
+    const f = seedFixture(db);
+    const u = uid(db);
+    const sid = addSession(db, f, { date: MON });
+    expect(setSessionFixed(db, u, sid, true).ok).toBe(true);
+    expect(get<{ is_fixed: number }>(db, 'SELECT is_fixed FROM session WHERE id = ?', sid)!.is_fixed).toBe(1);
+
+    const moved = moveSession(db, u, sid, { date: TUE, start_min: 480, end_min: 600 });
+    expect(moved.ok).toBe(false);
+    expect(moved.ok ? '' : moved.error).toMatch(/fixée/);
+
+    const postponed = changeSessionStatus(db, u, sid, {
+      status: 'REPORTEE', reason: 'test', date: TUE, start_min: 480, end_min: 600,
+    });
+    expect(postponed.ok).toBe(false);
+    expect(postponed.ok ? '' : postponed.error).toMatch(/fixée/);
+
+    const deleted = deleteSession(db, u, sid, '2026-10-01');
+    expect(deleted.ok).toBe(false);
+    expect(deleted.ok ? '' : deleted.error).toMatch(/fixée/);
+
+    // Statuts « constat du réel » toujours possibles.
+    expect(changeSessionStatus(db, u, sid, { status: 'REALISEE' }).ok).toBe(true);
+  });
+
+  it('annulation autorisée sur séance fixée ; libération réactive le déplacement', () => {
+    const db = freshDb();
+    const f = seedFixture(db);
+    const u = uid(db);
+    const sid = addSession(db, f, { date: future });
+    expect(setSessionFixed(db, u, sid, true).ok).toBe(true);
+    expect(changeSessionStatus(db, u, sid, { status: 'ANNULEE', reason: 'test' }).ok).toBe(true);
+
+    const sid2 = addSession(db, f, { date: future, start: 840, end: 960, roomId: f.room2Id });
+    expect(setSessionFixed(db, u, sid2, true).ok).toBe(true);
+    expect(setSessionFixed(db, u, sid2, true).ok).toBe(false); // déjà fixée
+    expect(setSessionFixed(db, u, sid2, false).ok).toBe(true);
+    expect(moveSession(db, u, sid2, { room_id: f.roomId }).ok).toBe(true);
   });
 });
