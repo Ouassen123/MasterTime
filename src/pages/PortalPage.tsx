@@ -116,10 +116,17 @@ export function PortalPage(): React.JSX.Element {
 
   useEffect(() => {
     void refresh();
-    void loadRequests();
-    void loadComplaints();
-    void loadAccounts();
-    void loadAnnouncements();
+    // Pull serveur d'abord, puis recharge les listes : une demande faite
+    // sur le mobile apparaît dès l'ouverture, sans attendre la sync /5 min.
+    void (async () => {
+      await api()
+        .webportal.cloudSync()
+        .catch(() => undefined);
+      void loadRequests();
+      void loadComplaints();
+      void loadAccounts();
+      void loadAnnouncements();
+    })();
     void api()
       .webportal.cloudGet()
       .then((r) => {
