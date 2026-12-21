@@ -136,7 +136,7 @@ export default function AdminSessionsScreen(): React.JSX.Element {
               <T muted style={{ textAlign: 'center', marginVertical: 16 }}>{t.noSessionsWeek}</T>
             )}
             {rows.map((s) => (
-              <Card key={s.id}>
+              <Card key={s.id} style={s.is_fixed === 1 ? { backgroundColor: '#fdf3c0' } : undefined}>
                 <T bold>{s.module_name}</T>
                 <T muted size={13}>{`${dayLabel(s.date)} · ${hmr(s.start_min, s.end_min)}`}</T>
                 <T muted size={13}>{`${s.professor_name} · ${roomName(s.room_name, locale)}`}</T>

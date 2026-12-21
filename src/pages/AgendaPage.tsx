@@ -156,6 +156,9 @@ export function AgendaPage(): React.JSX.Element {
             pagination={false}
             rowKey="id"
             dataSource={sessions}
+            onRow={(s: SessionRow) => ({
+              style: s.is_fixed === 1 ? { background: '#fdf3c0' } : undefined,
+            })}
             columns={[
               {
                 title: 'Horaire',

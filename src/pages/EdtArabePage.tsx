@@ -432,7 +432,10 @@ export function EdtArabePage(): React.JSX.Element {
                         </tr>
                       )}
                     <tr
-                      style={{ cursor: 'pointer' }}
+                      style={{
+                        cursor: 'pointer',
+                        background: s.is_fixed === 1 ? '#fdf3c0' : undefined,
+                      }}
                       title="Cliquer pour modifier"
                       onClick={() => setDrawerSessionId(s.id)}
                     >
