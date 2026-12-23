@@ -258,7 +258,10 @@ export function detectConflicts(
        JOIN module mo ON mo.id = mm.module_id
       WHERE s.status != 'ANNULEE'
         AND (eo.academic_year_id IS NULL
-             OR eo.academic_year_id = ma.academic_year_id)${extRange.clause}`,
+             OR eo.academic_year_id = ma.academic_year_id)
+        AND NOT EXISTS (
+          SELECT 1 FROM external_occupancy_pause p
+          WHERE s.date BETWEEN p.start_date AND p.end_date)${extRange.clause}`,
     ...extRange.params,
   )) {
     const entity = `Licence — ${r.program}${r.groupe ? ` · ${r.groupe}` : ''}`;
@@ -494,9 +497,12 @@ export function checkSessionPlacement(
       WHERE eo.room_id = ?
         AND eo.weekday = ((CAST(strftime('%w', ?) AS integer) + 6) % 7)
         AND ? < eo.end_min AND eo.start_min < ?
-        AND (eo.academic_year_id IS NULL OR eo.academic_year_id = ?)`,
+        AND (eo.academic_year_id IS NULL OR eo.academic_year_id = ?)
+        AND NOT EXISTS (
+          SELECT 1 FROM external_occupancy_pause p
+          WHERE ? BETWEEN p.start_date AND p.end_date)`,
     q.startMin, q.endMin, q.roomId, date, q.startMin, q.endMin,
-    master.academic_year_id,
+    master.academic_year_id, date,
   )) {
     const entity = `Licence — ${r.program}${r.groupe ? ` · ${r.groupe}` : ''}`;
     items.push({

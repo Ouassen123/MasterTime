@@ -37,6 +37,7 @@ import {
 } from '../../../shared/types';
 import { all, get } from './connection';
 import { isValidIsoDate, todayIso } from './date';
+import { isOccupancyPaused, loadOccupancyPauses } from './occupancy-pause.service';
 
 /** Jour de semaine AD-7 d'une date ISO : 0=lundi … 6=dimanche. */
 function weekdayOf(iso: string): number {
@@ -489,10 +490,14 @@ export function listOccupancyWeek(
       ORDER BY eo.weekday, eo.start_min, eo.id`,
     ...params,
   );
+  const pauses = loadOccupancyPauses(db);
   return apiOk(
     rows.map((r) => ({
       ...r,
       label: `Licence — ${r.program}${r.groupe ? ` · ${r.groupe}` : ''}`,
+      // Journée « salles Licence libérées » : blocage ignoré par les
+      // gardes — affiché estompé dans l'EDT.
+      paused: isOccupancyPaused(pauses, r.date),
     })),
   );
 }

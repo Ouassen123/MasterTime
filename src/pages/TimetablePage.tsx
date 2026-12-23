@@ -395,6 +395,8 @@ function OccupancyBlock(props: {
   const top = (startC - DAY_START) * z;
   const height = Math.max(16, (endC - startC) * z);
   const widthPct = 100 / lanes;
+  // Journée « salles Licence libérées » : blocage inactif → estompé.
+  const paused = occs.every((o) => o.paused === true);
   return (
     <Tooltip
       title={
@@ -417,6 +419,7 @@ function OccupancyBlock(props: {
           width: `calc(${widthPct}% - 2px)`,
           // Bloc pleine couleur ardoise = occupation Licence.
           background: color,
+          opacity: paused ? 0.3 : 1,
           borderRadius: 5,
           padding: '2px 4px',
           overflow: 'hidden',

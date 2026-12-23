@@ -238,6 +238,23 @@ export function pushSessionFixed(
 }
 
 /**
+ * Période « salles Licence libérées » → rejouée côté serveur par clé
+ * (start_date + end_date — les ids locaux/serveur peuvent diverger).
+ */
+export function pushOccupancyPause(
+  db: DatabaseSync,
+  action: 'add' | 'remove',
+  pause: { start_date: string; end_date: string; note?: string },
+): Promise<PortalPublishInfo> {
+  return push(db, '/api/admin/occupancy-pause', {
+    action,
+    start_date: pause.start_date,
+    end_date: pause.end_date,
+    note: pause.note ?? '',
+  });
+}
+
+/**
  * Tire les données « vivantes » du serveur (comptes, demandes, avis…) dans la
  * base locale. Le serveur gagne en cas de divergence.
  */

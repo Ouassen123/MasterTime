@@ -57,6 +57,7 @@ import type {
   MonthFilter,
   NominativeItem,
   OccupancyFilter,
+  OccupancyPause,
   OccupancyRow,
   PlacementConflict,
   PlacementQuery,
@@ -178,6 +179,15 @@ const api: WindowApi = {
       ipcRenderer.invoke('rooms:remove', id),
     setActive: (id: number, active: boolean): Promise<ApiResult<Room>> =>
       ipcRenderer.invoke('rooms:setActive', id, active),
+    licencePauses: (): Promise<ApiResult<OccupancyPause[]>> =>
+      ipcRenderer.invoke('rooms:licencePauses'),
+    licencePauseAdd: (input: {
+      start_date: string;
+      end_date: string;
+      note?: string;
+    }) => ipcRenderer.invoke('rooms:licencePauseAdd', input),
+    licencePauseRemove: (input: { start_date: string; end_date: string }) =>
+      ipcRenderer.invoke('rooms:licencePauseRemove', input),
   },
   modules: {
     list: (): Promise<ApiResult<Module[]>> => ipcRenderer.invoke('modules:list'),

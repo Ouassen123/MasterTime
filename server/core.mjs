@@ -245,9 +245,12 @@ export function createHandler({ dbPath, publicDir = DEFAULT_PUBLIC, adminOps = n
              AND NOT EXISTS (
                SELECT 1 FROM external_occupancy eo
                WHERE eo.room_id = r.id AND eo.weekday = ?
-                 AND eo.start_min < ? AND eo.end_min > ?)
+                 AND eo.start_min < ? AND eo.end_min > ?
+                 AND NOT EXISTS (
+                   SELECT 1 FROM external_occupancy_pause p
+                   WHERE ? BETWEEN p.start_date AND p.end_date))
            ORDER BY r.capacity, r.name`,
-          s.effectif, date, end, start, d, end, start,
+          s.effectif, date, end, start, d, end, start, date,
         );
         if (rooms.length > 0) {
           out.push({ date, weekday: d, start_min: start, end_min: end, rooms });
@@ -619,6 +622,37 @@ export function createHandler({ dbPath, publicDir = DEFAULT_PUBLIC, adminOps = n
     if (p === '/api/admin/sessions/fixed' && req.method === 'POST') {
       const b = await readBody(req);
       return out(ops.adminSessionSetFixed(db, b.match ?? {}, b.fixed === true));
+    }
+    // Périodes « salles Licence libérées » — rejouées depuis le PC par clé
+    // (start_date + end_date) ; les ids locaux/serveur peuvent diverger.
+    if (p === '/api/admin/occupancy-pause' && req.method === 'POST') {
+      const b = await readBody(req);
+      const sd = String(b.start_date ?? '');
+      const ed = String(b.end_date ?? '');
+      const valid =
+        /^\d{4}-\d{2}-\d{2}$/.test(sd) &&
+        /^\d{4}-\d{2}-\d{2}$/.test(ed) &&
+        sd <= ed;
+      if (!valid) return json(res, 400, { error: 'Période invalide' });
+      if (b.action === 'add') {
+        run(
+          `INSERT INTO external_occupancy_pause (start_date, end_date, note)
+           SELECT ?, ?, ?
+            WHERE NOT EXISTS (
+              SELECT 1 FROM external_occupancy_pause
+               WHERE start_date = ? AND end_date = ?)`,
+          sd, ed, String(b.note ?? '').slice(0, 200), sd, ed,
+        );
+      } else if (b.action === 'remove') {
+        run(
+          `DELETE FROM external_occupancy_pause
+            WHERE start_date = ? AND end_date = ?`,
+          sd, ed,
+        );
+      } else {
+        return json(res, 400, { error: 'Action invalide' });
+      }
+      return json(res, 200, { ok: true });
     }
     if (p === '/api/admin/site-settings' && req.method === 'GET') {
       return out(ops.getSiteSettings(db));

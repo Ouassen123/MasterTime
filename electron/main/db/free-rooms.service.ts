@@ -32,6 +32,7 @@ import { apiErr, apiOk, FREE_ROOMS_DURATIONS } from '../../../shared/types';
 import { all } from './connection';
 import { isValidIsoDate } from './date';
 import { weekdayOf } from './availability';
+import { isOccupancyPaused, loadOccupancyPauses } from './occupancy-pause.service';
 
 interface Interval {
   s: number;
@@ -169,6 +170,8 @@ export function freeRoomsGrid(
 
   // Occupations externes pré-indexées `roomId|weekday` → intervalles
   // (même indexation que la génération — pas de requête par candidat).
+  // Ignorées les jours couverts par une pause « salles Licence libérées ».
+  const pauses = loadOccupancyPauses(db);
   const extByRoomDay = new Map<string, ExtOcc[]>();
   for (const o of all<{
     roomId: number;
@@ -245,12 +248,14 @@ export function freeRoomsGrid(
     if (day.closed != null) continue; // jour fermé : aucune case
     const weekday = weekdayOf(day.date);
     const yearId = yearOf(day.date);
+    const licPaused = isOccupancyPaused(pauses, day.date);
     for (const slot of slotsByDate.get(day.date) ?? []) {
       const free = rooms.filter((r) => {
         const sess = busyByRoomDay.get(`${day.date}|${r.room_id}`) ?? [];
         if (sess.some((iv) => slot.start_min < iv.e && iv.s < slot.end_min)) {
           return false;
         }
+        if (licPaused) return true;
         const ext = extByRoomDay.get(`${r.room_id}|${weekday}`) ?? [];
         return !ext.some(
           (iv) =>

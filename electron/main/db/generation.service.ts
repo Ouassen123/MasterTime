@@ -66,6 +66,7 @@ import { all, get, run } from './connection';
 import { isValidIsoDate, todayIso } from './date';
 import { withAudit } from './audit.service';
 import { checkSessionPlacement } from './conflict.service';
+import { isOccupancyPaused, loadOccupancyPauses } from './occupancy-pause.service';
 // Prédicats DISPO/INDISPO/absence partagés avec absence.service (P9a).
 import {
   loadProfConstraints,
@@ -791,13 +792,16 @@ export function generate(
     }
     return cached;
   };
+  const pauses = loadOccupancyPauses(db);
   const extBlocked = (
     w: MmWork,
     roomId: number,
     weekday: number,
     s: number,
     e: number,
+    date: string,
   ): boolean =>
+    !isOccupancyPaused(pauses, date) &&
     (extOccByRoomDay.get(`${roomId}|${weekday}`) ?? []).some(
       (o) =>
         (o.yearId == null || o.yearId === w.yearId) && s < o.e && o.s < e,
@@ -869,7 +873,7 @@ export function generate(
               r.capacity == null || w.groupSize == null || r.capacity >= w.groupSize;
             if (!capFits) continue;
             anyCapacity = true;
-            if (extBlocked(w, r.id, wd, sl.s, sl.e)) continue;
+            if (extBlocked(w, r.id, wd, sl.s, sl.e, d)) continue;
             okRooms.push({
               room: r,
               waste:

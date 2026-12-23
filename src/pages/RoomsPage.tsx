@@ -7,23 +7,34 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   Button,
   Card,
+  DatePicker,
   Form,
   Input,
   InputNumber,
   Modal,
+  Space,
+  Table,
   Tag,
   Typography,
   message,
 } from 'antd';
-import { PlusOutlined } from '@ant-design/icons';
+import { PlusOutlined, UnlockOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import { useTranslation } from 'react-i18next';
+import type { Dayjs } from 'dayjs';
 import { api, errorMessage, hasApi } from '../api/client';
 import { CrudTable } from '../components/CrudTable';
 import { EntityDrawer } from '../components/EntityDrawer';
-import type { ApiResult, Room, RoomInput } from '../../shared/types';
+import type {
+  ApiResult,
+  OccupancyPause,
+  Room,
+  RoomInput,
+} from '../../shared/types';
 
-const { Title } = Typography;
+const { Title, Text } = Typography;
+
+const todayIso = (): string => new Date().toISOString().slice(0, 10);
 
 export function RoomsPage(): React.JSX.Element {
   const { t } = useTranslation();
@@ -32,6 +43,13 @@ export function RoomsPage(): React.JSX.Element {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editing, setEditing] = useState<Room | null>(null);
   const [drawerKey, setDrawerKey] = useState(0);
+  const [pauses, setPauses] = useState<OccupancyPause[]>([]);
+  const [pauseOpen, setPauseOpen] = useState(false);
+  const [pauseRange, setPauseRange] = useState<[Dayjs | null, Dayjs | null]>([
+    null,
+    null,
+  ]);
+  const [pauseNote, setPauseNote] = useState('');
 
   const reload = useCallback(async (): Promise<void> => {
     if (!hasApi()) {
@@ -50,9 +68,69 @@ export function RoomsPage(): React.JSX.Element {
     }
   }, []);
 
+  const reloadPauses = useCallback(async (): Promise<void> => {
+    if (!hasApi()) return;
+    const res = await api().rooms.licencePauses();
+    if (res.ok) setPauses(res.data);
+  }, []);
+
   useEffect(() => {
     void reload();
-  }, [reload]);
+    void reloadPauses();
+  }, [reload, reloadPauses]);
+
+  const addPause = async (): Promise<void> => {
+    const [from, to] = pauseRange;
+    if (!from || !to) {
+      void message.error(t('common.required'));
+      return;
+    }
+    const res = await api().rooms.licencePauseAdd({
+      start_date: from.format('YYYY-MM-DD'),
+      end_date: to.format('YYYY-MM-DD'),
+      note: pauseNote,
+    });
+    if (!res.ok) {
+      void message.error(errorMessage(res));
+      return;
+    }
+    if (res.data.portal && !res.data.portal.published) {
+      void message.warning(
+        t('rooms.licencePushFailed', {
+          error: res.data.portal.error ?? '',
+        }),
+      );
+    } else {
+      void message.success(
+        t('rooms.licenceAdded', {
+          from: from.format('DD/MM/YYYY'),
+          to: to.format('DD/MM/YYYY'),
+        }),
+      );
+    }
+    setPauseOpen(false);
+    setPauseRange([null, null]);
+    setPauseNote('');
+    void reloadPauses();
+  };
+
+  const removePause = (p: OccupancyPause): void => {
+    Modal.confirm({
+      title: t('rooms.licenceDeleteConfirm'),
+      content: `${p.start_date} → ${p.end_date}${p.note ? ` — ${p.note}` : ''}`,
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        const res = await api().rooms.licencePauseRemove({
+          start_date: p.start_date,
+          end_date: p.end_date,
+        });
+        if (res.ok) {
+          void message.success(t('rooms.licenceRemoved'));
+          void reloadPauses();
+        } else void message.error(errorMessage(res));
+      },
+    });
+  };
 
   const openCreate = (): void => {
     setEditing(null);
@@ -192,6 +270,83 @@ export function RoomsPage(): React.JSX.Element {
           </Button>
         }
       />
+      <Card
+        size="small"
+        style={{ marginTop: 16 }}
+        title={
+          <Space>
+            <UnlockOutlined />
+            {t('rooms.licenceTitle')}
+          </Space>
+        }
+        extra={
+          <Button
+            type="primary"
+            size="small"
+            icon={<PlusOutlined />}
+            onClick={() => setPauseOpen(true)}
+          >
+            {t('rooms.licenceAdd')}
+          </Button>
+        }
+      >
+        <Text type="secondary" style={{ display: 'block', marginBottom: 10 }}>
+          {t('rooms.licenceHelp')}
+        </Text>
+        <Table<OccupancyPause>
+          rowKey="id"
+          size="small"
+          pagination={false}
+          dataSource={pauses}
+          locale={{ emptyText: t('rooms.licenceEmpty') }}
+          columns={[
+            {
+              title: t('rooms.licencePeriod'),
+              render: (_, p) => `${p.start_date} → ${p.end_date}`,
+            },
+            {
+              title: '',
+              width: 110,
+              render: (_, p) =>
+                p.start_date <= todayIso() && todayIso() <= p.end_date ? (
+                  <Tag color="green">{t('rooms.licenceActive')}</Tag>
+                ) : null,
+            },
+            { title: '', dataIndex: 'note' },
+            {
+              title: '',
+              width: 90,
+              render: (_, p) => (
+                <Button size="small" danger onClick={() => removePause(p)}>
+                  {t('common.delete')}
+                </Button>
+              ),
+            },
+          ]}
+        />
+      </Card>
+      <Modal
+        open={pauseOpen}
+        title={t('rooms.licenceAdd')}
+        okText={t('common.validate')}
+        cancelText={t('common.cancel')}
+        onOk={() => void addPause()}
+        onCancel={() => setPauseOpen(false)}
+      >
+        <Space direction="vertical" style={{ width: '100%' }}>
+          <DatePicker.RangePicker
+            style={{ width: '100%' }}
+            value={pauseRange}
+            onChange={(v) => setPauseRange(v ?? [null, null])}
+            placeholder={[t('rooms.licenceFrom'), t('rooms.licenceTo')]}
+          />
+          <Input
+            placeholder={t('rooms.licenceNote')}
+            value={pauseNote}
+            onChange={(e) => setPauseNote(e.target.value)}
+          />
+        </Space>
+      </Modal>
       <EntityDrawer<RoomInput>
         key={drawerKey}
         open={drawerOpen}

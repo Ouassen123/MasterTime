@@ -68,7 +68,20 @@
     "deleteConfirmFree": "Supprimer « {{name}} » ? Aucune séance ne l'utilise.",
     "deleteRefused": "Suppression refusée",
     "refusedBody": "Cette salle est utilisée par {{count}} séance(s) : suppression impossible. Voulez-vous la désactiver à la place ?",
-    "capacityPlaceholder": "ex. 30"
+    "capacityPlaceholder": "ex. 30",
+    "licenceTitle": "Salles Licence libérées",
+    "licenceHelp": "Pendant une période déclarée, les cours de Licence ne bloquent plus les salles : elles sont proposables aux séances de master. À utiliser quand les cours de Licence sont terminés (inter-semestre).",
+    "licenceAdd": "Libérer les salles Licence",
+    "licencePeriod": "Période",
+    "licenceFrom": "Du",
+    "licenceTo": "Au",
+    "licenceNote": "Motif (facultatif)",
+    "licenceActive": "en cours",
+    "licenceAdded": "Salles Licence libérées du {{from}} au {{to}}.",
+    "licenceRemoved": "Période retirée : les salles sont de nouveau bloquées par la Licence.",
+    "licenceEmpty": "Aucune période — les salles sont bloquées par les cours de Licence.",
+    "licencePushFailed": "Enregistré, mais non publié sur le serveur ({{error}}) — à refaire quand le réseau revient.",
+    "licenceDeleteConfirm": "Bloquer de nouveau ces salles par la Licence ?"
   },
   "modules": {
     "title": "Modules",

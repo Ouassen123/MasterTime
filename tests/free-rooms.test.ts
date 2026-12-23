@@ -329,6 +329,31 @@ describe('freeRoomsGrid', () => {
     expect(cellNames(g2, MON, 480)).not.toContain('Moyenne');
   });
 
+  it('pause « salles Licence libérées » : le blocage du jour est ignoré', () => {
+    const db = freshDb();
+    const f = seedFixture(db);
+    addExtOcc(db, { roomId: f.rooms.grande, weekday: 0, start: 480, end: 720 });
+    expect(cellNames(gridOf(db), MON, 480)).not.toContain('Grande');
+    // Pause couvrant le lundi → Grande redevient proposable.
+    run(
+      db,
+      `INSERT INTO external_occupancy_pause (start_date, end_date, note)
+       VALUES ('2026-10-12', '2026-10-12', 'Fin des cours Licence')`,
+    );
+    const g = gridOf(db);
+    expect(cellNames(g, MON, 480)).toContain('Grande');
+    // Hors pause : le blocage reste actif.
+    const otherWeek = freeRoomsGrid(db, {
+      week_start: '2026-10-19',
+      duration_min: 120,
+    });
+    if (otherWeek.ok) {
+      expect(
+        (otherWeek.data.cells['2026-10-19|480'] ?? []).map((r) => r.name),
+      ).not.toContain('Grande');
+    }
+  });
+
   it('salle is_active=0 → jamais listée', () => {
     const db = freshDb();
     seedFixture(db);

@@ -548,6 +548,16 @@ export interface OccupancyRow {
   room_name: string;
   /** Libellé affiché : « Licence — <programme> » (+ groupe si présent). */
   label: string;
+  /** true = journée libérée (external_occupancy_pause) : blocage inactif. */
+  paused: boolean;
+}
+
+/** Période de libération des salles Licence (inter-semestre). */
+export interface OccupancyPause {
+  id: number;
+  start_date: string;
+  end_date: string;
+  note: string;
 }
 
 export type ConflictKind = 'ROOM' | 'PROFESSOR' | 'MASTER' | 'GROUP' | 'EXTERNAL';
@@ -1541,6 +1551,17 @@ export interface WindowApi {
     update(id: number, input: RoomInput): Promise<ApiResult<Room>>;
     remove(id: number): Promise<ApiResult<null>>;
     setActive(id: number, active: boolean): Promise<ApiResult<Room>>;
+    /** Périodes « salles Licence libérées » (inter-semestre). */
+    licencePauses(): Promise<ApiResult<OccupancyPause[]>>;
+    licencePauseAdd(input: {
+      start_date: string;
+      end_date: string;
+      note?: string;
+    }): Promise<ApiResult<OccupancyPause & { portal?: PortalPublishInfo }>>;
+    licencePauseRemove(input: {
+      start_date: string;
+      end_date: string;
+    }): Promise<ApiResult<{ portal?: PortalPublishInfo }>>;
   };
   modules: {
     list(): Promise<ApiResult<Module[]>>;

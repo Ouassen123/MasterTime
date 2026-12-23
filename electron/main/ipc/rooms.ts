@@ -12,6 +12,12 @@ import {
   setRoomActive,
   updateRoom,
 } from '../db/room.service';
+import {
+  addOccupancyPause,
+  listOccupancyPauses,
+  removeOccupancyPause,
+} from '../db/occupancy-pause.service';
+import { pushOccupancyPause } from '../db/portal-sync.service';
 import { currentUserId, guard, type DbGetter } from './helpers';
 
 export function registerRoomHandlers(getDb: DbGetter): void {
@@ -35,4 +41,30 @@ export function registerRoomHandlers(getDb: DbGetter): void {
       ? apiErr<Room>('Paramètre invalide.')
       : guard(getDb, (db) => setRoomActive(db, currentUserId(db), id, active)),
   );
+
+  // -- Périodes « salles Licence libérées » (external_occupancy_pause) --
+  ipcMain.handle('rooms:licencePauses', () =>
+    guard(getDb, (db) => listOccupancyPauses(db)),
+  );
+
+  ipcMain.handle('rooms:licencePauseAdd', async (_e, input: unknown) => {
+    const db = getDb();
+    if (!db) return apiErr('Base de données non initialisée.');
+    const r = addOccupancyPause(db, (input ?? {}) as { start_date?: unknown; end_date?: unknown; note?: unknown });
+    if (!r.ok) return r;
+    const portal = await pushOccupancyPause(db, 'add', r.data);
+    // Pas de drapeau « non publié » : c'est une préférence de planification,
+    // pas une mutation d'EDT — l'échec est remonté via `portal`.
+    return { ok: true, data: { ...r.data, portal } };
+  });
+
+  ipcMain.handle('rooms:licencePauseRemove', async (_e, input: unknown) => {
+    const db = getDb();
+    if (!db) return apiErr('Base de données non initialisée.');
+    const r = removeOccupancyPause(db, (input ?? {}) as { start_date?: unknown; end_date?: unknown });
+    if (!r.ok) return r;
+    const pause = (input ?? {}) as { start_date: string; end_date: string };
+    const portal = await pushOccupancyPause(db, 'remove', pause);
+    return { ok: true, data: { portal } };
+  });
 }

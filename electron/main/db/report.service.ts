@@ -29,6 +29,11 @@ import { all, get } from './connection';
 import { isValidIsoDate, todayIso } from './date';
 import { detectConflicts } from './conflict.service';
 import { csvText } from './csv';
+import {
+  isOccupancyPaused,
+  loadOccupancyPauses,
+  type PauseRow,
+} from './occupancy-pause.service';
 
 // --- Libellés français (les rapports alimentent CSV/PDF sans i18n renderer) ---
 
@@ -146,6 +151,25 @@ function weekdayOccurrences(
   const offset = (weekday - weekdayOf(from) + 7) % 7;
   for (let d = addDays(from, offset); d <= to; d = addDays(d, 7)) {
     if (!exceptions.has(d)) n++;
+  }
+  return n;
+}
+
+/**
+ * Idem pour les blocages Licence : les jours couverts par une période
+ * « salles Licence libérées » ne comptent pas comme occupés.
+ */
+function licenceOccurrences(
+  weekday: number,
+  from: string,
+  to: string,
+  exceptions: Set<string>,
+  pauses: PauseRow[],
+): number {
+  let n = 0;
+  const offset = (weekday - weekdayOf(from) + 7) % 7;
+  for (let d = addDays(from, offset); d <= to; d = addDays(d, 7)) {
+    if (!exceptions.has(d) && !isOccupancyPaused(pauses, d)) n++;
   }
   return n;
 }
@@ -419,6 +443,7 @@ function reportSallesPlanning(
   const { from, to } = period.data;
   const yearId = yearIdAt(db, from);
   const exceptions = loadExceptionDays(db);
+  const pauses = loadOccupancyPauses(db);
 
   const roomCond = f.roomId != null ? ' AND r.id = ?' : '';
   const rooms = all<{ id: number; name: string; is_active: number }>(
@@ -495,7 +520,7 @@ function reportSallesPlanning(
         .filter((r) => r.room_id === room.id && r.weekday === wd)
         .map((r) => ({
           ...r,
-          n: weekdayOccurrences(wd, from, to, exceptions),
+          n: licenceOccurrences(wd, from, to, exceptions, pauses),
         }))
         .filter((r) => r.n > 0);
       const nbSessions = sess.reduce((acc, r) => acc + r.n, 0);
@@ -1059,6 +1084,7 @@ function reportOccupationSalles(
   const { from, to } = period.data;
   const yearId = yearIdAt(db, from);
   const exceptions = loadExceptionDays(db);
+  const pauses = loadOccupancyPauses(db);
 
   // Heures ouvrables par jour de semaine (time_slot, AD-7), jours
   // d'exception déduits — un weekday sans time_slot ne gonfle PAS les
@@ -1102,7 +1128,7 @@ function reportOccupationSalles(
       WHERE eo.academic_year_id IS NULL OR eo.academic_year_id = ?`,
     yearId ?? -1,
   )) {
-    const occ = weekdayOccurrences(r.weekday, from, to, exceptions);
+    const occ = licenceOccurrences(r.weekday, from, to, exceptions, pauses);
     if (occ <= 0) continue;
     const cur = licByRoom.get(r.room_id) ?? { min: 0, n: 0 };
     cur.min += r.dur * occ;

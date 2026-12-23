@@ -40,6 +40,11 @@ import { apiErr, apiOk } from '../../../shared/types';
 import { all, get, run } from './connection';
 import { checkSessionPlacement } from './conflict.service';
 import { weekdayOf } from './availability';
+import {
+  isOccupancyPaused,
+  loadOccupancyPauses,
+  type PauseRow,
+} from './occupancy-pause.service';
 
 /** Motif consigné dans session_status_history (AD-7). */
 const REASSIGN_REASON = 'Réaffectation salle — résolution de conflit';
@@ -93,6 +98,8 @@ interface SimWorld {
   occRoom: Map<string, RoomInterval[]>;
   /** `room_id|weekday` → blocages Licence récurrents (0=lun, AD-7). */
   extOcc: Map<string, ExtInterval[]>;
+  /** Périodes de libération des salles Licence (external_occupancy ignoré). */
+  pauses: PauseRow[];
   rooms: RoomInfo[];
   /** `session_id` → groupes de la séance (mm.student_group ∪ session_group). */
   groupIdsOf: Map<number, number[]>;
@@ -179,7 +186,15 @@ function loadWorld(db: DatabaseSync): SimWorld {
     ).map((g) => [g.id, g.size]),
   );
 
-  return { sessions, occRoom, extOcc, rooms, groupIdsOf, groupSize };
+  return {
+    sessions,
+    occRoom,
+    extOcc,
+    rooms,
+    groupIdsOf,
+    groupSize,
+    pauses: loadOccupancyPauses(db),
+  };
 }
 
 /** Conflit ROOM résiduel dans le monde simulé (une autre séance chevauche). */
@@ -191,6 +206,7 @@ function roomConflict(w: SimWorld, s: SessionInfo): boolean {
 
 /** Conflit EXTERNAL résiduel : blocage Licence même salle, weekday(date). */
 function extConflict(w: SimWorld, s: SessionInfo): boolean {
+  if (isOccupancyPaused(w.pauses, s.date)) return false;
   const key = `${s.room_id}|${weekdayOf(s.date)}`;
   return (w.extOcc.get(key) ?? []).some(
     (iv) =>
@@ -240,6 +256,7 @@ function pickRoom(w: SimWorld, s: SessionInfo): RoomInfo | null {
       return false;
     }
     if (
+      !isOccupancyPaused(w.pauses, s.date) &&
       (w.extOcc.get(`${r.id}|${wd}`) ?? []).some(
         (iv) =>
           (iv.yearId == null || iv.yearId === s.year_id) &&

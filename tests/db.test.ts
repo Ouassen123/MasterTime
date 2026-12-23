@@ -70,14 +70,14 @@ afterEach(() => {
 });
 
 describe('migrations', () => {
-  it('applique 0001→0014 sur une base vierge : 40 tables + index', () => {
+  it('applique 0001→0015 sur une base vierge : 41 tables + index', () => {
     const db = openTempFileDb();
     const result = runMigrations(db, {
       migrations: loadMigrationsFromDir(MIGRATIONS_DIR),
     });
-    expect(result.applied).toEqual(['0001_init.sql', '0002_perf_indexes.sql', '0003_external_occupancy.sql', '0004_professor_active.sql', '0005_session_group.sql', '0006_absence_decision.sql', '0007_licence_fixe_module_fixed.sql', '0008_master_temps_amenage.sql', '0009_portail_web.sql', '0010_mobile.sql', '0011_admin_mobile.sql', '0012_site_settings.sql', '0013_devices_version.sql', '0014_session_fixed.sql']);
-    // 0007/0008 = UPDATE + ALTER (pas de table) → 0009 ajoute les 6 tables du portail (32) → 0010 en ajoute 4 → 0011 en ajoute 2 → 0012 ajoute site_setting (39) → 0013 ajoute device (40)
-    expect(userTableCount(db)).toBe(40);
+    expect(result.applied).toEqual(['0001_init.sql', '0002_perf_indexes.sql', '0003_external_occupancy.sql', '0004_professor_active.sql', '0005_session_group.sql', '0006_absence_decision.sql', '0007_licence_fixe_module_fixed.sql', '0008_master_temps_amenage.sql', '0009_portail_web.sql', '0010_mobile.sql', '0011_admin_mobile.sql', '0012_site_settings.sql', '0013_devices_version.sql', '0014_session_fixed.sql', '0015_external_occupancy_pause.sql']);
+    // 0007/0008 = UPDATE + ALTER (pas de table) → 0009 ajoute les 6 tables du portail (32) → 0010 en ajoute 4 → 0011 en ajoute 2 → 0012 ajoute site_setting (39) → 0013 ajoute device (40) → 0015 ajoute external_occupancy_pause (41)
+    expect(userTableCount(db)).toBe(41);
 
     const indexCount = get<{ c: number }>(
       db,
@@ -91,7 +91,7 @@ describe('migrations', () => {
     const versions = db
       .prepare('SELECT version FROM schema_migrations')
       .all() as { version: number }[];
-    expect(versions.map((v) => v.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+    expect(versions.map((v) => v.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
 
     // 0007 : master_module.is_fixed INTEGER NOT NULL DEFAULT 0
     const cols = db
@@ -200,9 +200,9 @@ describe('migrations', () => {
     runMigrations(db, { migrations });
     const second = runMigrations(db, { migrations });
     expect(second.applied).toEqual([]);
-    expect(second.alreadyApplied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+    expect(second.alreadyApplied).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
     expect(second.backupPath).toBeUndefined();
-    expect(userTableCount(db)).toBe(40);
+    expect(userTableCount(db)).toBe(41);
   });
 
   it('pragmas : journal_mode=WAL (fichier) et foreign_keys=ON', () => {
@@ -238,14 +238,14 @@ describe('migrations', () => {
 
     const bad: MigrationSource[] = [
       {
-        version: 15,
-        name: '0015_partial.sql',
-        sql: "CREATE TABLE should_not_survive (id INTEGER); INSERT INTO schema_migrations VALUES (15, 'x'); THIS IS NOT SQL;",
+        version: 16,
+        name: '0016_partial.sql',
+        sql: "CREATE TABLE should_not_survive (id INTEGER); INSERT INTO schema_migrations VALUES (16, 'x'); THIS IS NOT SQL;",
       },
     ];
     expect(() =>
       runMigrations(db, { migrations: bad, backupDir, dbPath }),
-    ).toThrow(/0015_partial/);
+    ).toThrow(/0016_partial/);
 
     // Rien n'a été appliqué : ni table fantôme, ni version enregistrée
     expect(userTableCount(db)).toBe(tablesBefore);
@@ -255,7 +255,7 @@ describe('migrations', () => {
         "SELECT count(*) AS c FROM sqlite_master WHERE name='should_not_survive'",
       )!.c,
     ).toBe(0);
-    expect(countRows(db, 'schema_migrations')).toBe(14);
+    expect(countRows(db, 'schema_migrations')).toBe(15);
     expect(countRows(db, 'master')).toBe(mastersBefore);
 
     // Sauvegarde PRE_MIGRATION créée + enregistrée (base existante non vide)
@@ -323,7 +323,7 @@ describe('seed DÉMO', () => {
     const db = openMemoryDb();
     runMigrations(db, { migrations: bundledMigrations() });
     seedDemo(db);
-    expect(userTableCount(db)).toBe(40);
+    expect(userTableCount(db)).toBe(41);
     // Toutes les séances DÉMO sont PREVUE et datées dans le futur
     const past = get<{ c: number }>(
       db,
@@ -334,7 +334,7 @@ describe('seed DÉMO', () => {
 });
 
 describe('collectDbStatus', () => {
-  it('ok path : 40 tables, migrations [0001..0014], compteurs du seed', () => {
+  it('ok path : 41 tables, migrations [0001..0015], compteurs du seed', () => {
     const db = openTempFileDb();
     runMigrations(db, { migrations: loadMigrationsFromDir(MIGRATIONS_DIR) });
     seedDemo(db);
@@ -342,8 +342,8 @@ describe('collectDbStatus', () => {
     expect(status.ok).toBe(true);
     expect(status.error).toBeNull();
     expect(status.dbPath).toBe(dbPath);
-    expect(status.tableCount).toBe(40);
-    expect(status.appliedMigrations).toEqual(['0001', '0002', '0003', '0004', '0005', '0006', '0007',  '0008', '0009', '0010', '0011', '0012', '0013', '0014']);
+    expect(status.tableCount).toBe(41);
+    expect(status.appliedMigrations).toEqual(['0001', '0002', '0003', '0004', '0005', '0006', '0007',  '0008', '0009', '0010', '0011', '0012', '0013', '0014', '0015']);
     expect(status.counts.master).toBe(3);
     expect(status.counts.professor).toBe(8);
     expect(status.counts.room).toBe(3);
@@ -357,7 +357,7 @@ describe('collectDbStatus', () => {
     const status = collectDbStatus(db, dbPath, 'migration 0002 a échoué');
     expect(status.ok).toBe(false);
     expect(status.error).toBe('migration 0002 a échoué');
-    expect(status.tableCount).toBe(40); // base lisible malgré l'erreur
+    expect(status.tableCount).toBe(41); // base lisible malgré l'erreur
   });
 
   it('db null : ok=false même sans startupError', () => {
