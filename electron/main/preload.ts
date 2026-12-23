@@ -99,6 +99,8 @@ import type {
   PortalOnlineCount,
   PortalRequestRow,
   ProposedSlot,
+  SlotCheckInput,
+  SlotCheckResult,
   SuggestedSlot,
   SuggestSlotsInput,
   WebPortalStatus,
@@ -260,6 +262,10 @@ const api: WindowApi = {
       input: SuggestSlotsInput,
     ): Promise<ApiResult<SuggestedSlot[]>> =>
       ipcRenderer.invoke('timetable:suggestSlots', input),
+    slotCheck: (
+      input: SlotCheckInput,
+    ): Promise<ApiResult<SlotCheckResult>> =>
+      ipcRenderer.invoke('timetable:slotCheck', input),
   },
   // P16 — résolution assistée des conflits de salle.
   conflicts: {

@@ -19,7 +19,10 @@ import {
   loadMigrationsFromDir,
   runMigrations,
 } from '../electron/main/db/migrate';
-import { suggestSessionSlots } from '../electron/main/db/suggest-slots.service';
+import {
+  slotAvailabilityForDay,
+  suggestSessionSlots,
+} from '../electron/main/db/suggest-slots.service';
 
 const MIGRATIONS_DIR = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -343,5 +346,86 @@ describe('suggestSessionSlots — propositions de créneaux libres', () => {
     if (!r.ok) return;
     expect(r.data.every((x) => x.date >= '2026-10-15')).toBe(true);
     expect(r.data.length).toBeGreaterThan(0);
+  });
+});
+
+describe('slotAvailabilityForDay — jour + heure choisis d’abord', () => {
+  it('liste tous les créneaux du jour : salles libres ou problèmes', () => {
+    const db = freshDb();
+    const f = seedFixture(db);
+    // Le prof est pris lundi 10h–12h ET la salle A occupée lundi 08h–10h.
+    addSession(db, f, { roomId: f.roomA, start: 600, end: 720 });
+    addSession(db, f, { roomId: f.roomA, profId: f.prof2Id });
+    const r = slotAvailabilityForDay(db, {
+      date: MON,
+      master_module_id: f.mmId,
+      duration_min: 120,
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.data.closed).toBeNull();
+    // Lun–ven 08h–18h → 5 candidats de 2h, même ceux sans salle.
+    expect(r.data.slots.map((s) => s.start_min)).toEqual([
+      480, 600, 720, 840, 960,
+    ]);
+    const at = (start: number) =>
+      r.data.slots.find((s) => s.start_min === start)!;
+    // 08h–10h : salle B libre (A prise par l'autre séance) mais le master
+    // a déjà une séance → problème MASTER, salle B proposée.
+    expect(at(480).rooms.map((x) => x.room_id)).toEqual([f.roomB]);
+    expect(at(480).problems).toContain('MASTER');
+    // 10h–12h : salle B libre mais prof ET master occupés.
+    expect(at(600).rooms.map((x) => x.room_id)).toEqual([f.roomB]);
+    expect(at(600).problems).toEqual(
+      expect.arrayContaining(['PROFESSOR', 'MASTER']),
+    );
+    // 14h–16h : les deux salles libres.
+    expect(at(840).rooms.map((x) => x.room_id)).toEqual([f.roomA, f.roomB]);
+  });
+
+  it('marque ROOM quand aucune salle n’est libre, et closed les jours fériés', () => {
+    const db = freshDb();
+    const f = seedFixture(db);
+    // Les DEUX salles occupées lundi 08h–10h.
+    addSession(db, f, { roomId: f.roomA, profId: f.prof2Id });
+    addSession(db, f, { roomId: f.roomB, profId: f.prof2Id, mmId: f.mm2Id });
+    const r = slotAvailabilityForDay(db, {
+      date: MON,
+      master_module_id: f.mmId,
+      duration_min: 120,
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const first = r.data.slots.find((s) => s.start_min === 480)!;
+    expect(first.rooms).toEqual([]);
+    expect(first.problems).toContain('ROOM');
+    const ferie = slotAvailabilityForDay(db, {
+      date: WED,
+      master_module_id: f.mmId,
+      duration_min: 120,
+    });
+    expect(ferie.ok).toBe(true);
+    if (!ferie.ok) return;
+    expect(ferie.data.closed).toBe('FERIE');
+    expect(ferie.data.slots).toEqual([]);
+  });
+
+  it('validation : date invalide → erreur ; dimanche → aucun créneau', () => {
+    const db = freshDb();
+    const f = seedFixture(db);
+    expect(
+      slotAvailabilityForDay(db, {
+        date: '12/10/2026',
+        master_module_id: f.mmId,
+      }).ok,
+    ).toBe(false);
+    const sun = slotAvailabilityForDay(db, {
+      date: SUN,
+      master_module_id: f.mmId,
+      duration_min: 120,
+    });
+    expect(sun.ok).toBe(true);
+    if (!sun.ok) return;
+    expect(sun.data.slots).toEqual([]);
   });
 });

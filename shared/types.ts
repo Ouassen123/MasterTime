@@ -1498,6 +1498,41 @@ export interface SuggestedSlot {
   rooms: FreeRoomRef[];
 }
 
+// --- Contrôle d'un jour précis (jour + heure choisis d'abord) ----------------
+
+export interface SlotCheckInput {
+  /** Date de la séance ('YYYY-MM-DD'). */
+  date: string;
+  /** Durée de la séance ∈ FREE_ROOMS_DURATIONS — défaut 120. */
+  duration_min?: number;
+  /** Module du master concerné (détermine master + prof par défaut). */
+  master_module_id: number;
+  /** Report d'une séance existante : remplace master_module_id/durée/exclusion. */
+  session_id?: number;
+  /** Professeur candidat — défaut : celui du master-module. */
+  professor_id?: number | null;
+  /** Groupes supplémentaires à garder libres (session_group). */
+  group_ids?: number[];
+  /** Déplacement : la séance déplacée est exclue de la comparaison. */
+  exclude_session_id?: number;
+}
+
+/** Un créneau candidat du jour : `rooms` vide = aucune salle libre. */
+export interface SlotCheckItem {
+  start_min: number;
+  end_min: number;
+  rooms: FreeRoomRef[];
+  /** Raisons d'indisponibilité : 'ROOM' (aucune salle) et/ou kinds de conflit. */
+  problems: string[];
+}
+
+export interface SlotCheckResult {
+  date: string;
+  /** Type d'exception si le jour est fermé (aucun créneau planifiable). */
+  closed: CalendarExceptionType | null;
+  slots: SlotCheckItem[];
+}
+
 /** Statut de la publication vers le portail cloud après une mutation. */
 export interface PortalPublishInfo {
   published: boolean;
@@ -1609,6 +1644,11 @@ export interface WindowApi {
     suggestSlots(
       input: SuggestSlotsInput,
     ): Promise<ApiResult<SuggestedSlot[]>>;
+    /**
+     * Disponibilités d'un jour précis : tous les créneaux candidats avec
+     * leurs salles libres — `rooms` vide = « non disponible ».
+     */
+    slotCheck(input: SlotCheckInput): Promise<ApiResult<SlotCheckResult>>;
   };
   /**
    * P16 — résolution assistée des conflits de salle (ROOM + EXTERNAL).

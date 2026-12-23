@@ -1,34 +1,36 @@
 /**
  * AddSessionModal — ajout assisté d'une séance depuis l'EDT arabe :
- * l'utilisateur choisit le module du master (+ prof + durée), le main
- * retourne uniquement les créneaux où TOUT est libre (salle vs séances
- * fixes licence/master `external_occupancy`, prof, groupes, jour ouvert),
- * puis l'utilisateur choisit jour + horaire + salle.
+ * l'utilisateur choisit le module du master (+ prof + durée), puis le
+ * JOUR et l'HEURE — l'app montre les salles et amphis libres pour ce
+ * créneau exact, ou « non disponible » si le créneau est bloqué
+ * (salle occupée, séance licence/master `external_occupancy`, prof,
+ * groupes, jour fermé).
  *
  * À la confirmation : `sessions:create` applique la garde BR-10 en local
  * et rejoue la création sur le portail cloud (champ `portal` du résultat).
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Alert,
   Button,
   Empty,
   Modal,
   Select,
   Space,
   Spin,
-  Tag,
   Typography,
   message,
 } from 'antd';
-import { CalendarOutlined } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
 import { api, errorMessage } from '../api/client';
 import { minToHHMM } from './SessionDrawer';
 import type {
+  FreeRoomRef,
   MasterModuleRow,
   MasterRow,
   ProfessorRow,
-  SuggestedSlot,
+  SlotCheckItem,
+  SlotCheckResult,
 } from '../../shared/types';
 
 const { Text } = Typography;
@@ -44,8 +46,28 @@ const AR_DAYS = [
   'الأحد',
 ];
 
+const PROBLEM_LABELS: Record<string, string> = {
+  ROOM: 'Aucune salle ni amphi libre',
+  PROFESSOR: 'Professeur déjà occupé',
+  MASTER: 'Le master a déjà une séance',
+  GROUP: 'Un groupe est déjà occupé',
+  EXTERNAL: 'Blocage Licence/Master externe',
+};
+
+const isAmphi = (r: FreeRoomRef): boolean => r.name.startsWith('Amphi');
+
 function weekdayOf(iso: string): number {
   return (new Date(`${iso}T00:00:00`).getDay() + 6) % 7;
+}
+
+/** Libellé « N salle(s) · M amphi(s) » — séparés, jamais mélangés. */
+export function roomCountsLabel(rooms: FreeRoomRef[]): string {
+  const amphis = rooms.filter(isAmphi).length;
+  const salles = rooms.length - amphis;
+  const parts: string[] = [];
+  if (salles > 0) parts.push(`${salles} salle${salles > 1 ? 's' : ''}`);
+  if (amphis > 0) parts.push(`${amphis} amphi${amphis > 1 ? 's' : ''}`);
+  return parts.length > 0 ? parts.join(' · ') : 'aucune salle';
 }
 
 export function AddSessionModal(props: {
@@ -78,16 +100,25 @@ export function AddSessionModal(props: {
   const [professorId, setProfessorId] = useState<number | undefined>(undefined);
   const [duration, setDuration] = useState<number>(120);
   const [loading, setLoading] = useState(false);
-  const [suggesting, setSuggesting] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [slots, setSlots] = useState<SuggestedSlot[] | null>(null);
-  const [picked, setPicked] = useState<SuggestedSlot | null>(null);
+  const [day, setDay] = useState<string | null>(null);
+  const [dayResult, setDayResult] = useState<SlotCheckResult | null>(null);
+  const [pickedItem, setPickedItem] = useState<SlotCheckItem | null>(null);
   const [roomId, setRoomId] = useState<number | undefined>(undefined);
+
+  const today = dayjs().format('YYYY-MM-DD');
 
   const mm = useMemo(
     () => modules.find((m) => m.id === mmId),
     [modules, mmId],
   );
+
+  const resetPick = useCallback(() => {
+    setDayResult(null);
+    setPickedItem(null);
+    setRoomId(undefined);
+  }, []);
 
   // Charge les modules du master à l'ouverture / changement de master.
   useEffect(() => {
@@ -96,9 +127,8 @@ export function AddSessionModal(props: {
     setMmId(undefined);
     setProfessorId(undefined);
     setDuration(120);
-    setSlots(null);
-    setPicked(null);
-    setRoomId(undefined);
+    setDay(null);
+    resetPick();
     setLoading(true);
     void api()
       .masters.get(effMasterId)
@@ -113,47 +143,69 @@ export function AddSessionModal(props: {
   // Changement de module → prof + durée par défaut du master-module.
   useEffect(() => {
     if (mm) {
+      const dur = mm.session_duration_min || 120;
       setProfessorId(mm.professor_id);
-      setDuration(mm.session_duration_min || 120);
+      setDuration(dur);
+      if (day) {
+        setDayResult(null);
+        setPickedItem(null);
+        setRoomId(undefined);
+        setChecking(true);
+        void api()
+          .timetable.slotCheck({
+            date: day,
+            duration_min: dur,
+            master_module_id: mm.id,
+            professor_id: mm.professor_id,
+          })
+          .then((r) => {
+            if (r.ok) setDayResult(r.data);
+            else void message.error(errorMessage(r));
+          })
+          .catch((e) => void message.error(errorMessage(e)))
+          .finally(() => setChecking(false));
+        return;
+      }
     }
-    setSlots(null);
-    setPicked(null);
-    setRoomId(undefined);
+    resetPick();
   }, [mm]);
 
-  const suggest = useCallback(() => {
-    if (mmId == null) return;
-    setSuggesting(true);
-    setSlots(null);
-    setPicked(null);
-    setRoomId(undefined);
-    void api()
-      .timetable.suggestSlots({
-        week_start: weekStart.format('YYYY-MM-DD'),
-        duration_min: duration,
-        master_module_id: mmId,
-        professor_id: professorId ?? null,
-        min_date: dayjs().format('YYYY-MM-DD'),
-      })
-      .then((r) => {
-        if (r.ok) setSlots(r.data);
-        else void message.error(errorMessage(r));
-      })
-      .catch((e) => void message.error(errorMessage(e)))
-      .finally(() => setSuggesting(false));
-  }, [mmId, professorId, duration, weekStart]);
+  // Contrôle du jour choisi : tous les créneaux candidats + salles libres.
+  const checkDay = useCallback(
+    (date: string, prof = professorId, dur = duration) => {
+      if (mmId == null) return;
+      setChecking(true);
+      setDayResult(null);
+      setPickedItem(null);
+      setRoomId(undefined);
+      void api()
+        .timetable.slotCheck({
+          date,
+          duration_min: dur,
+          master_module_id: mmId,
+          professor_id: prof ?? null,
+        })
+        .then((r) => {
+          if (r.ok) setDayResult(r.data);
+          else void message.error(errorMessage(r));
+        })
+        .catch((e) => void message.error(errorMessage(e)))
+        .finally(() => setChecking(false));
+    },
+    [mmId, professorId, duration],
+  );
 
   const create = useCallback(() => {
-    if (mmId == null || !picked || roomId == null) return;
+    if (mmId == null || !day || !pickedItem || roomId == null) return;
     setCreating(true);
     void api()
       .sessions.create({
         master_module_id: mmId,
         professor_id: professorId ?? null,
         room_id: roomId,
-        date: picked.date,
-        start_min: picked.start_min,
-        end_min: picked.end_min,
+        date: day,
+        start_min: pickedItem.start_min,
+        end_min: pickedItem.end_min,
       })
       .then((r) => {
         if (r.ok) {
@@ -176,18 +228,52 @@ export function AddSessionModal(props: {
       })
       .catch((e) => void message.error(errorMessage(e)))
       .finally(() => setCreating(false));
-  }, [mmId, professorId, picked, roomId, onCreated, onClose]);
+  }, [mmId, professorId, day, pickedItem, roomId, onCreated, onClose]);
 
-  // Créneaux regroupés par jour pour l'affichage.
-  const byDay = useMemo(() => {
-    const map = new Map<string, SuggestedSlot[]>();
-    for (const s of slots ?? []) {
-      const list = map.get(s.date) ?? [];
-      list.push(s);
-      map.set(s.date, list);
-    }
-    return [...map.entries()];
-  }, [slots]);
+  // Jours de la semaine affichée (les jours passés sont désactivés).
+  const dayOptions = useMemo(
+    () =>
+      Array.from({ length: 7 }, (_, i) => {
+        const date = weekStart.add(i, 'day').format('YYYY-MM-DD');
+        return {
+          value: date,
+          label: `${AR_DAYS[weekdayOf(date)]} ${dayjs(date).format('DD/MM')}`,
+          disabled: date < today,
+        };
+      }),
+    [weekStart, today],
+  );
+
+  const pickedRooms = pickedItem?.rooms ?? [];
+  const amphiOptions = pickedRooms.filter(isAmphi);
+  const salleOptions = pickedRooms.filter((r) => !isAmphi(r));
+  const roomSelectOptions = useMemo(
+    () => [
+      ...(salleOptions.length > 0
+        ? [
+            {
+              label: 'Salles',
+              options: salleOptions.map((r) => ({
+                value: r.room_id,
+                label: `${r.name}${r.capacity != null ? ` (${r.capacity} places)` : ''}`,
+              })),
+            },
+          ]
+        : []),
+      ...(amphiOptions.length > 0
+        ? [
+            {
+              label: 'Amphis',
+              options: amphiOptions.map((r) => ({
+                value: r.room_id,
+                label: `${r.name}${r.capacity != null ? ` (${r.capacity} places)` : ''}`,
+              })),
+            },
+          ]
+        : []),
+    ],
+    [pickedItem],
+  );
 
   return (
     <Modal
@@ -202,7 +288,9 @@ export function AddSessionModal(props: {
         <Button
           key="ok"
           type="primary"
-          disabled={!picked || roomId == null}
+          disabled={
+            !pickedItem || pickedItem.problems.length > 0 || roomId == null
+          }
           loading={creating}
           onClick={create}
         >
@@ -255,8 +343,7 @@ export function AddSessionModal(props: {
               value={professorId}
               onChange={(v) => {
                 setProfessorId(v);
-                setSlots(null);
-                setPicked(null);
+                if (day) checkDay(day, v);
               }}
               options={professors.map((p) => ({
                 value: p.id,
@@ -269,94 +356,102 @@ export function AddSessionModal(props: {
               value={duration}
               onChange={(v) => {
                 setDuration(v);
-                setSlots(null);
-                setPicked(null);
+                if (day) {
+                  checkDay(day, professorId, v);
+                } else {
+                  resetPick();
+                }
               }}
               options={DURATIONS.map((d) => ({
                 value: d,
                 label: `${d} min`,
               }))}
             />
-            <Button
-              type="primary"
-              ghost
-              icon={<CalendarOutlined />}
-              disabled={mmId == null}
-              loading={suggesting}
-              onClick={suggest}
-            >
-              Voir les créneaux libres
-            </Button>
           </Space>
 
-          {suggesting ? (
-            <Spin />
-          ) : slots == null ? null : slots.length === 0 ? (
-            <Empty description="Aucun créneau libre cette semaine pour ce choix" />
-          ) : (
-            <div
-              style={{
-                maxHeight: 300,
-                overflowY: 'auto',
-                border: '1px solid #e2e8f0',
-                borderRadius: 8,
-                padding: 8,
+          <Space wrap>
+            <Text strong>Jour</Text>
+            <Select
+              style={{ minWidth: 160 }}
+              placeholder="Choisir le jour"
+              value={day}
+              disabled={mmId == null}
+              onChange={(v) => {
+                setDay(v);
+                checkDay(v);
               }}
-            >
-              {byDay.map(([date, daySlots]) => (
-                <div key={date} style={{ marginBottom: 8 }}>
-                  <Text strong>
-                    {AR_DAYS[weekdayOf(date)]}{' '}
-                    <span style={{ color: '#64748b' }}>
-                      {dayjs(date).format('DD/MM')}
-                    </span>
-                  </Text>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
-                    {daySlots.map((s) => {
-                      const selected = picked === s;
-                      return (
-                        <Tag.CheckableTag
-                          key={`${s.date}|${s.start_min}`}
-                          checked={selected}
-                          onChange={() => {
-                            setPicked(selected ? null : s);
-                            setRoomId(undefined);
-                          }}
-                          style={{
-                            border: '1px solid #cbd5e1',
-                            padding: '4px 10px',
-                            fontSize: 13,
-                          }}
-                        >
-                          {minToHHMM(s.start_min)}–{minToHHMM(s.end_min)}
-                          <span style={{ color: '#64748b' }}>
-                            {' '}
-                            · {s.rooms.length} salle
-                            {s.rooms.length > 1 ? 's' : ''}
-                          </span>
-                        </Tag.CheckableTag>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-            </div>
+              options={dayOptions}
+            />
+            <Text strong>Heure</Text>
+            <Select
+              style={{ minWidth: 260 }}
+              placeholder={
+                day == null
+                  ? 'Choisir le jour d’abord'
+                  : checking
+                    ? 'Vérification…'
+                    : 'Choisir l’heure'
+              }
+              value={pickedItem ? `${pickedItem.start_min}` : undefined}
+              disabled={dayResult == null || dayResult.closed != null}
+              notFoundContent={
+                checking ? <Spin size="small" /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />
+              }
+              onChange={(v) => {
+                const item =
+                  dayResult?.slots.find((s) => `${s.start_min}` === v) ?? null;
+                setPickedItem(item);
+                setRoomId(undefined);
+              }}
+              options={(dayResult?.slots ?? []).map((s) => ({
+                value: `${s.start_min}`,
+                label:
+                  `${minToHHMM(s.start_min)}–${minToHHMM(s.end_min)} · ` +
+                  (s.rooms.length === 0
+                    ? 'indisponible'
+                    : s.problems.length > 0
+                      ? `${roomCountsLabel(s.rooms)} — ⚠ ` +
+                        s.problems
+                          .map((p) => PROBLEM_LABELS[p] ?? p)
+                          .join(', ')
+                      : roomCountsLabel(s.rooms)),
+              }))}
+            />
+          </Space>
+
+          {dayResult?.closed != null && (
+            <Alert
+              type="warning"
+              showIcon
+              message="Jour fermé — aucun créneau planifiable"
+              description={`Ce jour est fermé (${dayResult.closed}).`}
+            />
           )}
 
-          {picked && (
+          {dayResult != null && dayResult.closed == null && dayResult.slots.length === 0 && !checking && (
+            <Empty description="Aucun créneau planifiable ce jour" />
+          )}
+
+          {pickedItem && pickedItem.problems.length > 0 && (
+            <Alert
+              type="error"
+              showIcon
+              message="Non disponible pour ce créneau"
+              description={pickedItem.problems
+                .map((p) => PROBLEM_LABELS[p] ?? p)
+                .join(' · ')}
+            />
+          )}
+
+          {pickedItem && pickedItem.rooms.length > 0 && (
             <Space>
               <Text strong>Salle libre</Text>
               <Select
                 style={{ minWidth: 200 }}
-                placeholder="Choisir la salle"
+                placeholder="Choisir la salle ou l’amphi"
                 value={roomId}
                 onChange={setRoomId}
-                options={picked.rooms.map((r) => ({
-                  value: r.room_id,
-                  label: `${r.name}${
-                    r.capacity != null ? ` (${r.capacity} places)` : ''
-                  }`,
-                }))}
+                options={roomSelectOptions}
               />
             </Space>
           )}

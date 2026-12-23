@@ -46,7 +46,7 @@ interface ExtOcc {
 }
 
 /** `date` + `days` jours en ISO (calcul UTC — pas de fuseau). */
-function addDays(iso: string, days: number): string {
+export function addDays(iso: string, days: number): string {
   const dt = new Date(`${iso}T00:00:00Z`);
   dt.setUTCDate(dt.getUTCDate() + days);
   return dt.toISOString().slice(0, 10);
@@ -88,6 +88,32 @@ function loadSlotsByWeekday(
     }
   }
   return map;
+}
+
+/**
+ * Créneaux candidats d'un weekday : découpe de ses fenêtres `time_slot`
+ * (+ soirée si `evening`) en pas de `durationMin` — chaque candidat tient
+ * ENTIER dans une fenêtre. Utilisé par la grille ET par le contrôle
+ * d'un jour précis (`timetable:slotCheck`).
+ */
+export function dayCandidateSlots(
+  db: DatabaseSync,
+  weekday: number,
+  durationMin: number,
+  evening = false,
+): FreeRoomsSlot[] {
+  const out: FreeRoomsSlot[] = [];
+  const seen = new Set<string>();
+  for (const w of loadSlotsByWeekday(db, evening).get(weekday) ?? []) {
+    for (let s = w.s; s + durationMin <= w.e; s += durationMin) {
+      const key = `${s}-${s + durationMin}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push({ start_min: s, end_min: s + durationMin });
+      }
+    }
+  }
+  return out.sort((a, b) => a.start_min - b.start_min);
 }
 
 export function freeRoomsGrid(

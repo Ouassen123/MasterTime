@@ -11,6 +11,7 @@ import type {
   FreeRoomsParams,
   MonthFilter,
   OccupancyFilter,
+  SlotCheckInput,
   SuggestSlotsInput,
   WeekFilter,
 } from '../../../shared/types';
@@ -24,7 +25,10 @@ import {
   previewReassignment,
 } from '../db/conflict-resolve.service';
 import { freeRoomsGrid } from '../db/free-rooms.service';
-import { suggestSessionSlots } from '../db/suggest-slots.service';
+import {
+  slotAvailabilityForDay,
+  suggestSessionSlots,
+} from '../db/suggest-slots.service';
 import {
   getSessionDetail,
   listAnnual,
@@ -78,6 +82,16 @@ export function registerTimetableHandlers(getDb: DbGetter): void {
       ? apiErr('Paramètres invalides.')
       : guard(getDb, (db) =>
           suggestSessionSlots(db, input as unknown as SuggestSlotsInput),
+        ),
+  );
+
+  // Jour + heure choisis d'abord : tous les créneaux candidats du jour
+  // avec leurs salles libres (rooms vide = « non disponible »).
+  ipcMain.handle('timetable:slotCheck', (_e, input: unknown) =>
+    !isObject(input)
+      ? apiErr('Paramètres invalides.')
+      : guard(getDb, (db) =>
+          slotAvailabilityForDay(db, input as unknown as SlotCheckInput),
         ),
   );
 

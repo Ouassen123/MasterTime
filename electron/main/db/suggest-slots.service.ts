@@ -16,21 +16,51 @@
 import { DatabaseSync } from 'node:sqlite';
 import type {
   ApiResult,
+  SlotCheckInput,
+  SlotCheckResult,
   SuggestedSlot,
   SuggestSlotsInput,
 } from '../../../shared/types';
 import { apiErr, apiOk, FREE_ROOMS_DURATIONS } from '../../../shared/types';
 import { get } from './connection';
 import { isValidIsoDate } from './date';
+import { weekdayOf } from './availability';
 import { checkSessionPlacement } from './conflict.service';
-import { freeRoomsGrid } from './free-rooms.service';
+import {
+  addDays,
+  dayCandidateSlots,
+  freeRoomsGrid,
+} from './free-rooms.service';
 
 const MAX_PROPOSALS = 80;
 
-export function suggestSessionSlots(
+interface SlotContext {
+  mm: {
+    id: number;
+    master_id: number;
+    professor_id: number;
+    student_group_id: number | null;
+  };
+  professorId: number;
+  duration: number;
+  exclude: number | undefined;
+  groupIds: number[];
+  /** Temps aménagé du master (créneaux du soir inclus). */
+  evening: boolean;
+}
+
+/** Résolution commune : session_id → mm/prof/durée/exclusion, gardes référentielles. */
+function resolveContext(
   db: DatabaseSync,
-  input: SuggestSlotsInput,
-): ApiResult<SuggestedSlot[]> {
+  input: {
+    session_id?: number;
+    master_module_id?: number;
+    professor_id?: number | null;
+    duration_min?: number;
+    exclude_session_id?: number;
+    group_ids?: number[];
+  },
+): ApiResult<SlotContext> {
   // `session_id` : report d'une séance existante → on en déduit le
   // master-module, le prof, la durée, et on l'exclut du calcul.
   const sess = Number.isInteger(Number(input?.session_id)) && Number(input?.session_id) > 0
@@ -88,12 +118,6 @@ export function suggestSessionSlots(
   if (!(FREE_ROOMS_DURATIONS as readonly number[]).includes(duration)) {
     return apiErr('Durée invalide (60, 90, 120 ou 180 min).');
   }
-  if (
-    typeof input.week_start !== 'string' ||
-    !isValidIsoDate(input.week_start.trim())
-  ) {
-    return apiErr('Semaine invalide (lundi AAAA-MM-JJ attendu).');
-  }
 
   const exclude = Number(input.exclude_session_id) || undefined;
   const groupIds = [
@@ -109,11 +133,35 @@ export function suggestSessionSlots(
     'SELECT temps_amenage AS ta FROM master WHERE id = ?',
     mm.master_id,
   );
+  return apiOk({
+    mm,
+    professorId,
+    duration,
+    exclude,
+    groupIds,
+    evening: ta?.ta === 1,
+  });
+}
+
+export function suggestSessionSlots(
+  db: DatabaseSync,
+  input: SuggestSlotsInput,
+): ApiResult<SuggestedSlot[]> {
+  if (
+    typeof input?.week_start !== 'string' ||
+    !isValidIsoDate(input.week_start.trim())
+  ) {
+    return apiErr('Semaine invalide (lundi AAAA-MM-JJ attendu).');
+  }
+  const ctx = resolveContext(db, input);
+  if (!ctx.ok) return apiErr(ctx.error, ctx.fields);
+  const { mm, professorId, duration, exclude, groupIds, evening } = ctx.data;
+
   const grid = freeRoomsGrid(db, {
     week_start: input.week_start.trim(),
     duration_min: duration,
     // Temps aménagé : soirées et samedi en plus des créneaux de la journée.
-    evening: ta?.ta === 1,
+    evening,
   });
   if (!grid.ok) return apiErr(grid.error);
 
@@ -147,4 +195,66 @@ export function suggestSessionSlots(
     }
   }
   return apiOk(out);
+}
+
+/**
+ * Contrôle d'un JOUR précis (`timetable:slotCheck`) — l'utilisateur choisit
+ * d'abord le jour, puis l'heure : la réponse liste TOUS les créneaux
+ * candidats du jour avec leurs salles libres (`rooms` vide = indisponible)
+ * et les raisons hors-salle (`problems` : PROFESSOR / MASTER / GROUP).
+ * Un jour fermé (`closed`) n'a aucun créneau. La garde BR-10 reste
+ * re-vérifiée à l'écriture par `createSession`.
+ */
+export function slotAvailabilityForDay(
+  db: DatabaseSync,
+  input: SlotCheckInput,
+): ApiResult<SlotCheckResult> {
+  const date = typeof input?.date === 'string' ? input.date.trim() : '';
+  if (!isValidIsoDate(date)) {
+    return apiErr('Date invalide (AAAA-MM-JJ attendue).');
+  }
+  const ctx = resolveContext(db, input);
+  if (!ctx.ok) return apiErr(ctx.error, ctx.fields);
+  const { mm, professorId, duration, exclude, groupIds, evening } = ctx.data;
+
+  const weekStart = addDays(date, -weekdayOf(date));
+  const grid = freeRoomsGrid(db, {
+    week_start: weekStart,
+    duration_min: duration,
+    evening,
+  });
+  if (!grid.ok) return apiErr(grid.error);
+
+  const day = grid.data.days.find((d) => d.date === date);
+  if (!day || day.closed != null) {
+    return apiOk({ date, closed: day?.closed ?? 'FERIE', slots: [] });
+  }
+
+  const slots = dayCandidateSlots(db, weekdayOf(date), duration, evening).map(
+    (slot) => {
+      const rooms = grid.data.cells[`${date}|${slot.start_min}`] ?? [];
+      const problems: string[] = rooms.length === 0 ? ['ROOM'] : [];
+      const probe = checkSessionPlacement(db, {
+        date,
+        startMin: slot.start_min,
+        endMin: slot.end_min,
+        roomId: rooms[0]?.room_id ?? 0,
+        professorId,
+        masterId: mm.master_id,
+        groupIds,
+        excludeSessionId: exclude,
+        kinds: ['PROFESSOR', 'MASTER', 'GROUP'],
+      });
+      if (probe.ok) {
+        for (const c of probe.data) problems.push(c.kind);
+      }
+      return {
+        start_min: slot.start_min,
+        end_min: slot.end_min,
+        rooms,
+        problems,
+      };
+    },
+  );
+  return apiOk({ date, closed: null, slots });
 }
