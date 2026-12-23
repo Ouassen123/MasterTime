@@ -499,6 +499,7 @@ export function createHandler({ dbPath, publicDir = DEFAULT_PUBLIC, adminOps = n
       const input = {
         title_fr: String(b.title_fr ?? ''), title_ar: String(b.title_ar ?? ''),
         body_fr: String(b.body_fr ?? ''), body_ar: String(b.body_ar ?? ''),
+        is_urgent: b.is_urgent === true,
       };
       const action = p.slice('/api/admin/announcements/'.length);
       if (action === 'create') return out(ops.createPortalAnnouncement(db, input));
@@ -745,9 +746,9 @@ export function createHandler({ dbPath, publicDir = DEFAULT_PUBLIC, adminOps = n
 
       if (p === '/api/announcements' && req.method === 'GET') {
         return json(res, 200, q(
-          `SELECT title_fr, title_ar, body_fr, body_ar, published_at
+          `SELECT title_fr, title_ar, body_fr, body_ar, is_urgent, published_at
            FROM announcement WHERE is_active = 1
-           ORDER BY published_at DESC LIMIT 30`,
+           ORDER BY is_urgent DESC, published_at DESC LIMIT 30`,
         ));
       }
 

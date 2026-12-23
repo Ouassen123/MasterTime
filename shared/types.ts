@@ -1658,6 +1658,10 @@ export interface WindowApi {
   conflicts: {
     reassignPreview(): Promise<ApiResult<RoomReassignPreview>>;
     reassignApply(): Promise<ApiResult<RoomReassignResult>>;
+    /** Marque des conflits comme assumés — exclus de la détection. */
+    ignore(items: ConflictItem[]): Promise<ApiResult<number>>;
+    /** Réaffiche tous les conflits ignorés. */
+    resetIgnored(): Promise<ApiResult<number>>;
   };
   sessions: {
     get(id: number): Promise<ApiResult<SessionDetail>>;
@@ -1954,6 +1958,8 @@ export interface AnnouncementInput {
   title_ar?: string;
   body_fr: string;
   body_ar?: string;
+  /** Avis urgent : remonté sur le tableau de bord (bandeau). */
+  is_urgent?: boolean;
 }
 
 export interface PortalAnnouncementRow {
@@ -1963,5 +1969,6 @@ export interface PortalAnnouncementRow {
   body_fr: string;
   body_ar: string;
   is_active: number;
+  is_urgent: number;
   published_at: string;
 }

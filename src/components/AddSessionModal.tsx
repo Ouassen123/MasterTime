@@ -78,6 +78,8 @@ export function AddSessionModal(props: {
   /** `open` pilote la visibilité quand `masterId` est null. */
   open?: boolean;
   weekStart: Dayjs;
+  /** Jour pré-sélectionné (ex. : jour affiché de l'Agenda). */
+  defaultDay?: string;
   professors: ProfessorRow[];
   onClose: () => void;
   /** Après une création réussie — le parent recharge ses feuilles. */
@@ -88,6 +90,7 @@ export function AddSessionModal(props: {
     masters,
     open,
     weekStart,
+    defaultDay,
     professors,
     onClose,
     onCreated,
@@ -119,6 +122,11 @@ export function AddSessionModal(props: {
     setPickedItem(null);
     setRoomId(undefined);
   }, []);
+
+  // À l'ouverture : le jour affiché par le parent est pré-sélectionné.
+  useEffect(() => {
+    if ((masterId != null || open === true) && defaultDay) setDay(defaultDay);
+  }, [masterId, open, defaultDay]);
 
   // Charge les modules du master à l'ouverture / changement de master.
   useEffect(() => {

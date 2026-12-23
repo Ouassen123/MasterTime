@@ -512,13 +512,14 @@ export function createPortalAnnouncement(
     return apiErr("Titre et corps en français requis.");
   }
   db.prepare(
-    `INSERT INTO announcement (title_fr, title_ar, body_fr, body_ar)
-     VALUES (?, ?, ?, ?)`,
+    `INSERT INTO announcement (title_fr, title_ar, body_fr, body_ar, is_urgent)
+     VALUES (?, ?, ?, ?, ?)`,
   ).run(
     a.title_fr.trim().slice(0, 200),
     (a.title_ar ?? '').trim().slice(0, 200),
     a.body_fr.trim().slice(0, 2000),
     (a.body_ar ?? '').trim().slice(0, 2000),
+    a.is_urgent === true ? 1 : 0,
   );
   return apiOk(null);
 }
@@ -534,7 +535,7 @@ export function updatePortalAnnouncement(
   const res = db
     .prepare(
       `UPDATE announcement
-       SET title_fr = ?, title_ar = ?, body_fr = ?, body_ar = ?
+       SET title_fr = ?, title_ar = ?, body_fr = ?, body_ar = ?, is_urgent = ?
        WHERE id = ?`,
     )
     .run(
@@ -542,6 +543,7 @@ export function updatePortalAnnouncement(
       (a.title_ar ?? '').trim().slice(0, 200),
       a.body_fr.trim().slice(0, 2000),
       (a.body_ar ?? '').trim().slice(0, 2000),
+      a.is_urgent === true ? 1 : 0,
       id,
     );
   return res.changes > 0 ? apiOk(null) : apiErr('Avis introuvable.');

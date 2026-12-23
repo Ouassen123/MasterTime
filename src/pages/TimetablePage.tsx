@@ -37,6 +37,7 @@ import {
 } from 'antd';
 import {
   CalendarOutlined,
+  EyeInvisibleOutlined,
   LeftOutlined,
   PlusOutlined,
   ReloadOutlined,
@@ -608,6 +609,20 @@ export function TimetablePage(): React.JSX.Element {
       void message.error(errorMessage(err));
     }
   }, []);
+
+  // P25 — conflit assumé : ignoré dans la détection (reste dans l'EDT).
+  const ignoreConflicts = useCallback(
+    async (items: ConflictItem[]): Promise<void> => {
+      const res = await api().conflicts.ignore(items);
+      if (res.ok) {
+        void message.success(t('conflicts.ignored', { count: res.data }));
+        setConflicts((prev) => prev.filter((c) => !items.includes(c)));
+      } else {
+        void message.error(errorMessage(res));
+      }
+    },
+    [t],
+  );
 
   useEffect(() => {
     if (!hasApi()) {
@@ -1537,6 +1552,17 @@ export function TimetablePage(): React.JSX.Element {
       }
       extra={
         <Space>
+          {conflicts.length > 0 && (
+            <Tooltip title={t('conflicts.ignoreTitle')}>
+              <Button
+                size="small"
+                type="text"
+                icon={<EyeInvisibleOutlined />}
+                onClick={() => void ignoreConflicts(conflicts)}
+                title={t('conflicts.ignoreAll')}
+              />
+            </Tooltip>
+          )}
           <Button
             size="small"
             type="text"
@@ -1617,6 +1643,19 @@ export function TimetablePage(): React.JSX.Element {
                 <div dir="auto" style={{ color: '#6B7280', fontSize: 11 }}>
                   {c.sessions.map((s) => s.label).join(' ↔ ')}
                 </div>
+                <Button
+                  size="small"
+                  type="link"
+                  icon={<EyeInvisibleOutlined />}
+                  style={{ padding: 0, height: 'auto', fontSize: 11 }}
+                  title={t('conflicts.ignoreTitle')}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void ignoreConflicts([c]);
+                  }}
+                >
+                  {t('conflicts.ignore')}
+                </Button>
               </div>
             )),
           }))}

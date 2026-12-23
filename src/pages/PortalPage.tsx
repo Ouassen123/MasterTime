@@ -14,6 +14,7 @@ import {
   Badge,
   Button,
   Card,
+  Checkbox,
   Input,
   InputNumber,
   Modal,
@@ -606,6 +607,7 @@ export function PortalPage(): React.JSX.Element {
     let bodyFr = r?.body_fr ?? '';
     let titleAr = r?.title_ar ?? '';
     let bodyAr = r?.body_ar ?? '';
+    let urgent = r?.is_urgent === 1;
     Modal.confirm({
       title: r ? t('portal.editAnn') : t('portal.newAnnouncement'),
       width: 520,
@@ -643,6 +645,14 @@ export function PortalPage(): React.JSX.Element {
               bodyAr = e.target.value;
             }}
           />
+          <Checkbox
+            defaultChecked={urgent}
+            onChange={(e) => {
+              urgent = e.target.checked;
+            }}
+          >
+            {t('portal.annUrgent')}
+          </Checkbox>
         </Space>
       ),
       onOk: async () => {
@@ -651,6 +661,7 @@ export function PortalPage(): React.JSX.Element {
           title_ar: titleAr,
           body_fr: bodyFr,
           body_ar: bodyAr,
+          is_urgent: urgent,
         };
         const res = r
           ? await api().webportal.updateAnnouncement(r.id, input)
@@ -675,6 +686,11 @@ export function PortalPage(): React.JSX.Element {
       render: (_, r) => (
         <div>
           <div dir="auto">
+            {r.is_urgent === 1 && (
+              <Tag color="red" style={{ marginInlineEnd: 6 }}>
+                URGENT
+              </Tag>
+            )}
             <b>{r.title_fr}</b> — {r.body_fr}
           </div>
           {r.body_ar && (

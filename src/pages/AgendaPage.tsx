@@ -233,6 +233,7 @@ export function AgendaPage(): React.JSX.Element {
         masters={masters}
         open={addOpen}
         weekStart={week}
+        defaultDay={day.format('YYYY-MM-DD')}
         professors={professors}
         onClose={() => setAddOpen(false)}
         onCreated={() => setReload((k) => k + 1)}

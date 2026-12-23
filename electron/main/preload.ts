@@ -273,6 +273,10 @@ const api: WindowApi = {
       ipcRenderer.invoke('conflicts:reassignPreview'),
     reassignApply: (): Promise<ApiResult<RoomReassignResult>> =>
       ipcRenderer.invoke('conflicts:reassignApply'),
+    ignore: (items: ConflictItem[]): Promise<ApiResult<number>> =>
+      ipcRenderer.invoke('conflicts:ignore', items),
+    resetIgnored: (): Promise<ApiResult<number>> =>
+      ipcRenderer.invoke('conflicts:resetIgnored'),
   },
   sessions: {
     get: (id: number): Promise<ApiResult<SessionDetail>> =>

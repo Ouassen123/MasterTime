@@ -283,14 +283,64 @@ export function detectConflicts(
     });
   }
 
-  items.sort(
+  // Conflits volontairement ignorés (réservations doubles assumées dans
+  // le planning officiel) : exclus du retour — les nouveaux conflits
+  // continuent d'apparaître normalement.
+  const ignored = new Set(
+    all<{ sig: string }>(db, 'SELECT sig FROM conflict_ignore').map(
+      (r) => r.sig,
+    ),
+  );
+  const visible = items.filter((c) => !ignored.has(conflictSignature(c)));
+
+  visible.sort(
     (x, y) =>
       x.date.localeCompare(y.date) ||
       KIND_ORDER.indexOf(x.kind) - KIND_ORDER.indexOf(y.kind) ||
       x.entityLabel.localeCompare(y.entityLabel) ||
       x.startMin - y.startMin,
   );
-  return apiOk(items);
+  return apiOk(visible);
+}
+
+// --- Conflits ignorés (P25) ---------------------------------------------------
+
+/**
+ * Signature canonique d'un conflit : kind + date + fenêtre de
+ * chevauchement + entité partagée + ids de séances (triés — l'ordre de
+ * la paire n'a pas de sens). Deux détections du même fait produisent la
+ * même signature, indépendamment des libellés affichés.
+ */
+export function conflictSignature(c: ConflictItem): string {
+  const ids = c.sessions
+    .map((s) => s.id)
+    .sort((a, b) => a - b)
+    .join(',');
+  return `${c.kind}|${c.date}|${c.startMin}-${c.endMin}|${c.entityLabel}|${ids}`;
+}
+
+/**
+ * Marque des conflits comme assumés : ils sont exclus de
+ * `detectConflicts`/`conflictSummary` (INSERT OR IGNORE — rejouable).
+ */
+export function ignoreConflicts(
+  db: DatabaseSync,
+  items: ConflictItem[],
+): ApiResult<number> {
+  const st = db.prepare(
+    'INSERT OR IGNORE INTO conflict_ignore (sig) VALUES (?)',
+  );
+  let n = 0;
+  for (const c of items) {
+    if (st.run(conflictSignature(c)).changes > 0) n++;
+  }
+  return apiOk(n);
+}
+
+/** Réaffiche tous les conflits ignorés (purge de la table). */
+export function resetIgnoredConflicts(db: DatabaseSync): ApiResult<number> {
+  const r = db.prepare('DELETE FROM conflict_ignore').run();
+  return apiOk(Number(r.changes));
 }
 
 // --- Garde d'écriture (P7b — BR-10) ------------------------------------------

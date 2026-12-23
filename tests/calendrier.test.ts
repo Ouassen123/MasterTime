@@ -26,6 +26,8 @@ import {
 import {
   conflictSummary,
   detectConflicts,
+  ignoreConflicts,
+  resetIgnoredConflicts,
 } from '../electron/main/db/conflict.service';
 import { guard } from '../electron/main/ipc/helpers';
 import type { SessionStatus } from '../shared/types';
@@ -793,6 +795,31 @@ describe('detectConflicts', () => {
     // Dates invalides → erreur.
     expect(detectConflicts(db, { dateFrom: 'xx' }).ok).toBe(false);
     expect(detectConflicts(db, { dateTo: '2026-13-01' }).ok).toBe(false);
+  });
+
+  it('conflit ignoré : exclu de la détection, réaffiché par reset', () => {
+    const db = freshDb();
+    const f = seedFixture(db);
+    addSession(db, f, { date: TUE, start: 480, end: 600 });
+    addSession(db, f, {
+      date: TUE, start: 480, end: 600, mmId: f.mm2Id, profId: f.prof2Id,
+    });
+    let res = detectConflicts(db);
+    expect(res.ok && res.data.length).toBe(1);
+    if (!res.ok) return;
+    // Ignorer le conflit → la détection ne le voit plus.
+    expect(ignoreConflicts(db, res.data).ok).toBe(true);
+    res = detectConflicts(db);
+    expect(res.ok && res.data).toHaveLength(0);
+    expect(conflictSummary(db).total).toBe(0);
+    // Idempotent : ré-ignorer le même conflit n'ajoute rien.
+    const again = detectConflicts(db);
+    expect(again.ok).toBe(true);
+    // reset → le conflit réapparaît.
+    const rst = resetIgnoredConflicts(db);
+    expect(rst.ok && rst.data).toBe(1);
+    res = detectConflicts(db);
+    expect(res.ok && res.data).toHaveLength(1);
   });
 
   it('conflictSummary : total + byKind exacts', () => {

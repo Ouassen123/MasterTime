@@ -8,6 +8,7 @@ import { ipcMain } from 'electron';
 import type {
   AnnualFilter,
   ConflictFilter,
+  ConflictItem,
   FreeRoomsParams,
   MonthFilter,
   OccupancyFilter,
@@ -19,6 +20,8 @@ import { apiErr } from '../../../shared/types';
 import {
   conflictSummary,
   detectConflicts,
+  ignoreConflicts,
+  resetIgnoredConflicts,
 } from '../db/conflict.service';
 import {
   applyReassignment,
@@ -116,6 +119,20 @@ export function registerTimetableHandlers(getDb: DbGetter): void {
 
   ipcMain.handle('conflicts:reassignApply', () =>
     guard(getDb, (db) => applyReassignment(db, currentUserId(db))),
+  );
+
+  // P25 — conflits assumés : exclus de la détection (ignore) / réaffichés
+  // (reset). Écriture locale uniquement — pas poussée au serveur.
+  ipcMain.handle('conflicts:ignore', (_e, items: unknown) =>
+    !Array.isArray(items)
+      ? apiErr('Paramètres invalides.')
+      : guard(getDb, (db) =>
+          ignoreConflicts(db, items as unknown as ConflictItem[]),
+        ),
+  );
+
+  ipcMain.handle('conflicts:resetIgnored', () =>
+    guard(getDb, (db) => resetIgnoredConflicts(db)),
   );
 
   ipcMain.handle('sessions:get', (_e, id: number) =>

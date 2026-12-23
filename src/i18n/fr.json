@@ -552,6 +552,12 @@
     "hide": "Masquer",
     "refresh": "Actualiser",
     "empty": "Aucun conflit détecté",
+    "ignore": "Ignorer",
+    "ignoreAll": "Tout ignorer",
+    "ignoreTitle": "Conflit assumé : il ne comptera plus dans les conflits",
+    "ignored": "{{count}} conflit(s) ignoré(s)",
+    "resetIgnored": "Réafficher les ignorés",
+    "resetIgnoredDone": "{{count}} conflit(s) ignoré(s) réaffiché(s)",
     "kinds": {
       "ROOM": "Conflits de salle",
       "PROFESSOR": "Conflits de professeur",
@@ -577,6 +583,12 @@
   "dashboard": {
     "conflicts": "Conflits à résoudre",
     "conflictsLink": "Voir les emplois du temps",
+    "university": "Université Abdelmalek Essaâdi — جامعة عبد المالك السعدي",
+    "faculty": "Faculté de Droit de Tanger",
+    "facultyAr": "كلية العلوم القانونية والاقتصادية والاجتماعية – طنجة",
+    "year": "Année universitaire",
+    "urgent": "Messages urgents",
+    "noUrgent": "Aucun message urgent.",
     "byKind": {
       "ROOM": "Salle",
       "PROFESSOR": "Professeur",
@@ -952,6 +964,7 @@
     "annBodyFr": "Texte de l'avis (français)",
     "annTitleAr": "العنوان (arabe, facultatif)",
     "annBodyAr": "نص الإعلان (arabe, facultatif)",
+    "annUrgent": "Avis urgent — affiché en bandeau sur le tableau de bord",
     "annSaved": "Avis publié sur le site",
     "annUpdated": "Avis modifié",
     "annDeleted": "Avis supprimé",
