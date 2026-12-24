@@ -14,6 +14,7 @@ import {
   Card,
   DatePicker,
   Empty,
+  Popconfirm,
   Select,
   Space,
   Spin,
@@ -22,6 +23,7 @@ import {
   message,
 } from 'antd';
 import {
+  DeleteOutlined,
   LeftOutlined,
   PlusOutlined,
   PrinterOutlined,
@@ -31,7 +33,11 @@ import dayjs, { type Dayjs } from 'dayjs';
 import { api, errorMessage, hasApi } from '../api/client';
 import { AddSessionModal } from '../components/AddSessionModal';
 import { SlotPickerModal, type SlotMode } from '../components/SlotPickerModal';
-import { applySessionSlot } from '../components/session-slot-actions';
+import {
+  applySessionSlot,
+  removeSession,
+  toggleSessionFixed,
+} from '../components/session-slot-actions';
 import { minToHHMM, SessionDrawer } from '../components/SessionDrawer';
 import type {
   ContextSemesters,
@@ -204,9 +210,7 @@ export function EdtArabePage(): React.JSX.Element {
 
   /** Gèle / libère une séance (migration 0014) puis recharge. */
   const toggleFixed = async (s: SessionRow): Promise<void> => {
-    const res = await api().sessions.setFixed(s.id, s.is_fixed !== 1);
-    if (res.ok) setReloadKey((k) => k + 1);
-    else message.error(res.error);
+    if (await toggleSessionFixed(s)) setReloadKey((k) => k + 1);
   };
 
   const semesterOf = (m: MasterRow): string => {
@@ -501,6 +505,25 @@ export function EdtArabePage(): React.JSX.Element {
                           >
                             {s.is_fixed === 1 ? '🔒' : '🔓'}
                           </Button>
+                          {s.is_fixed !== 1 && s.status !== 'REALISEE' && (
+                            <Popconfirm
+                              title="حذف الحصة ؟"
+                              okText="حذف"
+                              cancelText="إلغاء"
+                              okButtonProps={{ danger: true }}
+                              onConfirm={async () => {
+                                if (await removeSession(s.id)) setReloadKey((k) => k + 1);
+                              }}
+                            >
+                              <Button
+                                size="small"
+                                type="text"
+                                danger
+                                icon={<DeleteOutlined />}
+                                title="حذف"
+                              />
+                            </Popconfirm>
+                          )}
                         </Space>
                       </td>
                     </tr>

@@ -1132,9 +1132,22 @@ export function SessionDrawer(props: {
     setFixing(true);
     try {
       const res = await api().sessions.setFixed(detail.session.id, fixingNext);
+      const p = res.ok ? res.data.propagation : undefined;
+      const n = fixingNext
+        ? (p?.created ?? 0) + (p?.marked ?? 0)
+        : (p?.removed ?? 0) + (p?.released ?? 0);
       applyEditResult(
         res,
-        fixingNext ? t('sessions.fix.done') : t('sessions.unfix.done'),
+        n > 0
+          ? t(
+              fixingNext
+                ? 'sessions.fix.propagated'
+                : 'sessions.unfix.propagated',
+              { count: n },
+            )
+          : fixingNext
+            ? t('sessions.fix.done')
+            : t('sessions.unfix.done'),
         undefined,
         refreshDetail,
       );

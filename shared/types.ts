@@ -683,6 +683,14 @@ export type SessionEditResult =
         sessionId: number;
         /** État du push vers le portail cloud (si configuré). */
         portal?: PortalPublishInfo;
+        /** Compteurs de propagation hebdomadaire (setFixed, migration 0017). */
+        propagation?: {
+          created: number;
+          marked: number;
+          removed: number;
+          released: number;
+          skipped: number;
+        };
       };
     }
   | {

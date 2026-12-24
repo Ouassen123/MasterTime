@@ -58,3 +58,43 @@ export async function applySessionSlot(
   });
   return report(res, 'Séance reportée');
 }
+
+/**
+ * Fixe / libère un créneau puis affiche le résultat — avec les compteurs
+ * de propagation hebdomadaire (migration 0017 : fixe → répliques sur les
+ * semaines suivantes jusqu'à la fin de la période de cours ; défixe →
+ * répliques automatiques retirées).
+ */
+export async function toggleSessionFixed(session: {
+  id: number;
+  is_fixed: number;
+}): Promise<boolean> {
+  const fixing = session.is_fixed !== 1;
+  const res = await api().sessions.setFixed(session.id, fixing);
+  if (!res.ok) {
+    void message.error(errorMessage(res));
+    return false;
+  }
+  const p = res.data.propagation;
+  const n = fixing
+    ? (p?.created ?? 0) + (p?.marked ?? 0)
+    : (p?.removed ?? 0) + (p?.released ?? 0);
+  const okText = fixing
+    ? n > 0
+      ? `Séance fixée — répétée sur ${n} semaine(s) suivante(s).`
+      : 'Séance fixée : créneau gelé.'
+    : n > 0
+      ? `Séance libérée — ${n} réplique(s) retirée(s) des semaines suivantes.`
+      : 'Séance libérée : créneau modifiable.';
+  return report(res, okText);
+}
+
+/**
+ * Suppression d'une séance depuis les listes (Agenda, Espace délégués,
+ * EDT arabe) — les gardes (fixée / réalisée / passée) sont refusées par
+ * le main avec leur message ; le succès mentionne la publication mobile.
+ */
+export async function removeSession(id: number): Promise<boolean> {
+  const res = await api().sessions.remove(id);
+  return report(res, 'Séance supprimée');
+}

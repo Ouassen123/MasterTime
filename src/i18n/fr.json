@@ -458,11 +458,13 @@
     "fixedTag": "Fixée",
     "fix": {
       "action": "Fixer le créneau",
-      "done": "Séance fixée : créneau gelé."
+      "done": "Séance fixée : créneau gelé.",
+      "propagated": "Séance fixée — répétée sur {{count}} semaine(s) suivante(s)."
     },
     "unfix": {
       "action": "Libérer le créneau",
-      "done": "Séance libérée : créneau modifiable."
+      "done": "Séance libérée : créneau modifiable.",
+      "propagated": "Séance libérée — {{count}} réplique(s) retirée(s) des semaines suivantes."
     }
   },
   "generation": {

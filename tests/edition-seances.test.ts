@@ -1388,3 +1388,123 @@ describe('séances fixées (migration 0014)', () => {
     expect(moveSession(db, u, sid2, { room_id: f.roomId }).ok).toBe(true);
   });
 });
+
+describe('propagation hebdomadaire des séances fixées (migration 0017)', () => {
+  it("fixe → répliques chaque semaine jusqu'à la veille de l'examen, jours d'exception sautés", () => {
+    const db = freshDb();
+    const f = seedFixture(db);
+    const u = uid(db);
+    run(
+      db,
+      `INSERT INTO calendar_exception (start_date, end_date, type, label)
+       VALUES ('2026-11-02', '2026-11-02', 'FERIE', 'Férié test')`,
+    );
+    run(
+      db,
+      `INSERT INTO calendar_exception (start_date, end_date, type, label)
+       VALUES ('2026-12-01', '2026-12-05', 'EXAMEN', 'Examens')`,
+    );
+    const sid = addSession(db, f, { date: MON }); // MON = lundi 2026-10-12
+    const res = setSessionFixed(db, u, sid, true);
+    expect(res.ok).toBe(true);
+    const reps = all<{ date: string; is_fixed: number; status: string }>(
+      db,
+      'SELECT date, is_fixed, status FROM session WHERE fixed_from = ? ORDER BY date',
+      sid,
+    );
+    // lundis jusqu'au 30/11 (veille de l'examen) ; lundi 02/11 férié → sauté
+    expect(reps.map((r) => r.date)).toEqual([
+      '2026-10-19',
+      '2026-10-26',
+      '2026-11-09',
+      '2026-11-16',
+      '2026-11-23',
+      '2026-11-30',
+    ]);
+    expect(reps.every((r) => r.is_fixed === 1 && r.status === 'PREVUE')).toBe(
+      true,
+    );
+    expect(res.ok && res.data.propagation?.created).toBe(6);
+    expect(res.ok && res.data.propagation?.skipped).toBe(1);
+    // copie fidèle : même module / prof / salle / horaire que la source
+    const src = get<Record<string, unknown>>(
+      db,
+      'SELECT master_module_id, professor_id, room_id, start_min, end_min FROM session WHERE id = ?',
+      sid,
+    )!;
+    const rep = get<Record<string, unknown>>(
+      db,
+      'SELECT master_module_id, professor_id, room_id, start_min, end_min FROM session WHERE fixed_from = ? LIMIT 1',
+      sid,
+    )!;
+    expect(rep).toEqual(src);
+  });
+
+  it('séance identique déjà présente → marquée fixée, pas de doublon', () => {
+    const db = freshDb();
+    const f = seedFixture(db);
+    const u = uid(db);
+    run(
+      db,
+      `INSERT INTO calendar_exception (start_date, end_date, type, label)
+       VALUES ('2026-11-02', '2026-11-06', 'EXAMEN', 'Examens')`,
+    );
+    const pre = addSession(db, f, { date: '2026-10-19' }); // même créneau
+    const sid = addSession(db, f, { date: MON });
+    const res = setSessionFixed(db, u, sid, true);
+    expect(res.ok).toBe(true);
+    expect(res.ok && res.data.propagation?.marked).toBe(1);
+    expect(res.ok && res.data.propagation?.created).toBe(1); // 26/10 créée
+    expect(
+      get<{ is_fixed: number }>(
+        db,
+        'SELECT is_fixed FROM session WHERE id = ?',
+        pre,
+      )!.is_fixed,
+    ).toBe(1);
+    expect(
+      all(db, 'SELECT id FROM session WHERE date = ?', '2026-10-19').length,
+    ).toBe(1);
+  });
+
+  it('défixe → réplique intacte supprimée, réplique modifiée juste défixée', () => {
+    const db = freshDb();
+    const f = seedFixture(db);
+    const u = uid(db);
+    run(
+      db,
+      `INSERT INTO calendar_exception (start_date, end_date, type, label)
+       VALUES ('2026-11-02', '2026-11-06', 'EXAMEN', 'Examens')`,
+    );
+    const sid = addSession(db, f, { date: MON });
+    setSessionFixed(db, u, sid, true);
+    const reps = all<{ id: number; date: string }>(
+      db,
+      'SELECT id, date FROM session WHERE fixed_from = ? ORDER BY date',
+      sid,
+    );
+    expect(reps.map((r) => r.date)).toEqual(['2026-10-19', '2026-10-26']);
+    // la 2e réplique a été modifiée (autre salle) → conservée, défixée
+    run(db, 'UPDATE session SET room_id = ? WHERE id = ?', f.room2Id, reps[1].id);
+    const res = setSessionFixed(db, u, sid, false);
+    expect(res.ok).toBe(true);
+    expect(res.ok && res.data.propagation?.removed).toBe(1);
+    expect(res.ok && res.data.propagation?.released).toBe(1);
+    expect(get(db, 'SELECT id FROM session WHERE id = ?', reps[0].id)).toBeUndefined();
+    expect(
+      get<{ is_fixed: number }>(
+        db,
+        'SELECT is_fixed FROM session WHERE id = ?',
+        reps[1].id,
+      )!.is_fixed,
+    ).toBe(0);
+    // la source elle-même est défixée
+    expect(
+      get<{ is_fixed: number }>(
+        db,
+        'SELECT is_fixed FROM session WHERE id = ?',
+        sid,
+      )!.is_fixed,
+    ).toBe(0);
+  });
+});

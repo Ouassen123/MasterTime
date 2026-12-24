@@ -46,6 +46,7 @@ import { all, get, run } from './connection';
 import { isValidIsoDate, todayIso } from './date';
 import { withAudit } from './audit.service';
 import { checkSessionPlacement } from './conflict.service';
+import { addDays } from './free-rooms.service';
 // Cycle assumé (absence.service importe planSessionMove/planStatusChange) :
 // fonction appelée à l'exécution uniquement, jamais à l'initialisation.
 import { recalcResolutionTx } from './absence.service';
@@ -1041,10 +1042,227 @@ export function deleteSession(
   return editOk(id);
 }
 
+/** Compteurs de la propagation hebdomadaire d'un fixe / défixe. */
+export interface FixedPropagation {
+  /** Répliques créées (séances nouvelles, `fixed_from` = source). */
+  created: number;
+  /** Séances déjà présentes au même créneau → passées à `is_fixed = 1`. */
+  marked: number;
+  /** Répliques auto supprimées au défixe (intactes : jamais modifiées). */
+  removed: number;
+  /** Répliques auto modifiées entre-temps → défixées mais conservées. */
+  released: number;
+  /** Semaines sautées (jour couvert par une exception calendrier). */
+  skipped: number;
+}
+
+function emptyPropagation(): FixedPropagation {
+  return { created: 0, marked: 0, removed: 0, released: 0, skipped: 0 };
+}
+
+/**
+ * Borne de propagation : fin de la période de cours en cours —
+ * la veille du prochain événement `EXAMEN` postérieur à la séance,
+ * sinon la fin de l'année universitaire courante.
+ */
+function fixedBoundDate(db: DatabaseSync, srcDate: string): string {
+  const year = get<{ end_date: string }>(
+    db,
+    `SELECT end_date FROM academic_year WHERE is_current = 1 LIMIT 1`,
+  );
+  let bound = year?.end_date ?? '2099-12-31';
+  const exam = get<{ start_date: string }>(
+    db,
+    `SELECT MIN(start_date) AS start_date FROM calendar_exception
+      WHERE type = 'EXAMEN' AND start_date > ?`,
+    srcDate,
+  );
+  if (exam?.start_date) {
+    const eve = addDays(exam.start_date, -1);
+    if (eve < bound) bound = eve;
+  }
+  return bound;
+}
+
+/** Dates couvertes par une exception calendrier (jour fermé) dans [from, to]. */
+function closedDates(
+  db: DatabaseSync,
+  from: string,
+  to: string,
+): Set<string> {
+  const set = new Set<string>();
+  for (const ex of all<{ start_date: string; end_date: string }>(
+    db,
+    `SELECT start_date, end_date FROM calendar_exception
+      WHERE start_date <= ? AND end_date >= ?`,
+    to,
+    from,
+  )) {
+    if (
+      !isValidIsoDate(ex.start_date) ||
+      !isValidIsoDate(ex.end_date) ||
+      ex.start_date > ex.end_date
+    ) {
+      continue;
+    }
+    for (let d = ex.start_date; d <= ex.end_date && d <= to; d = addDays(d, 1)) {
+      if (d >= from) set.add(d);
+    }
+  }
+  return set;
+}
+
+/**
+ * Propagation d'un fixe : la séance est répétée chaque semaine (même
+ * master-module, prof, salle, horaire) jusqu'à la fin de la période de
+ * cours. Une séance identique déjà présente est simplement fixée ; un
+ * jour fermé (exception calendrier) est sauté. Les conflits éventuels
+ * restent visibles dans l'écran Conflits — le fixe est une décision
+ * volontaire du responsable, comme les séances du planning officiel.
+ */
+function propagateFixed(
+  db: DatabaseSync,
+  userId: number | null,
+  s: SessionDb,
+): FixedPropagation {
+  const rep = emptyPropagation();
+  const bound = fixedBoundDate(db, s.date);
+  const closed = closedDates(db, addDays(s.date, 7), bound);
+  for (let t = addDays(s.date, 7); t <= bound; t = addDays(t, 7)) {
+    if (closed.has(t)) {
+      rep.skipped++;
+      continue;
+    }
+    const twin = get<{ id: number; is_fixed: number }>(
+      db,
+      `SELECT id, is_fixed FROM session
+        WHERE master_module_id = ? AND date = ?
+          AND start_min = ? AND end_min = ?`,
+      s.master_module_id,
+      t,
+      s.start_min,
+      s.end_min,
+    );
+    if (twin) {
+      if (twin.is_fixed !== 1) {
+        run(
+          db,
+          `UPDATE session SET is_fixed = 1, updated_at = datetime('now')
+            WHERE id = ?`,
+          twin.id,
+        );
+        rep.marked++;
+      }
+      continue;
+    }
+    const nid = Number(
+      run(
+        db,
+        `INSERT INTO session
+           (master_module_id, professor_id, room_id, date, start_min,
+            end_min, status, comment, is_fixed, fixed_from, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'PREVUE', ?, 1, ?, datetime('now'))`,
+        s.master_module_id,
+        s.professor_id,
+        s.room_id,
+        t,
+        s.start_min,
+        s.end_min,
+        s.comment,
+        s.id,
+      ).lastInsertRowid,
+    );
+    run(
+      db,
+      `INSERT INTO session_status_history
+         (session_id, old_status, new_status, changed_by, reason)
+       VALUES (?, NULL, 'PREVUE', ?, ?)`,
+      nid,
+      userId,
+      'Propagation séance fixée',
+    );
+    run(
+      db,
+      `INSERT INTO session_group (session_id, student_group_id)
+       SELECT ?, student_group_id FROM session_group WHERE session_id = ?`,
+      nid,
+      s.id,
+    );
+    rep.created++;
+  }
+  return rep;
+}
+
+/**
+ * Propagation inverse au défixe : les répliques automatiques de la
+ * séance (`fixed_from` = id) sont supprimées quand elles sont restées
+ * intactes, ou simplement défixées si elles ont été modifiées entre-
+ * temps (créneau, salle, prof, statut). Les séances préexistantes ne
+ * sont jamais supprimées par la propagation.
+ */
+function releaseFixedReplicas(
+  db: DatabaseSync,
+  userId: number | null,
+  s: SessionDb,
+): FixedPropagation {
+  const rep = emptyPropagation();
+  const replicas = all<{
+    id: number;
+    date: string;
+    start_min: number;
+    end_min: number;
+    room_id: number;
+    professor_id: number;
+    status: SessionStatus;
+  }>(
+    db,
+    `SELECT id, date, start_min, end_min, room_id, professor_id, status
+       FROM session WHERE fixed_from = ? AND is_fixed = 1`,
+    s.id,
+  );
+  for (const r of replicas) {
+    const untouched =
+      r.start_min === s.start_min &&
+      r.end_min === s.end_min &&
+      r.room_id === s.room_id &&
+      r.professor_id === s.professor_id &&
+      r.status === 'PREVUE';
+    if (untouched) {
+      run(db, 'DELETE FROM session_group WHERE session_id = ?', r.id);
+      run(db, 'DELETE FROM session_status_history WHERE session_id = ?', r.id);
+      run(db, 'DELETE FROM session_attendance WHERE session_id = ?', r.id);
+      run(db, 'DELETE FROM student_attendance WHERE session_id = ?', r.id);
+      run(db, 'DELETE FROM session WHERE id = ?', r.id);
+      rep.removed++;
+    } else {
+      run(
+        db,
+        `UPDATE session SET is_fixed = 0, updated_at = datetime('now')
+          WHERE id = ?`,
+        r.id,
+      );
+      run(
+        db,
+        `INSERT INTO session_status_history
+           (session_id, old_status, new_status, changed_by, reason)
+         VALUES (?, ?, ?, ?, 'Séance libérée (fin de propagation)')`,
+        r.id,
+        r.status,
+        r.status,
+        userId,
+      );
+      rep.released++;
+    }
+  }
+  return rep;
+}
+
 /**
  * Fixe / libère une séance (migration 0014) : créneau gelé par le
  * responsable — déplacement, report et suppression refusés tant que
- * `is_fixed = 1`. L'écriture est auditée (UPDATE session).
+ * `is_fixed = 1`. Le fixe est PROPAGÉ chaque semaine suivante jusqu'à
+ * la fin de la période de cours (migration 0017) ; le défixe retire les
+ * répliques automatiques. L'écriture est auditée (UPDATE session).
  */
 export function setSessionFixed(
   db: DatabaseSync,
@@ -1059,6 +1277,7 @@ export function setSessionFixed(
       fixed ? 'La séance est déjà fixée.' : 'La séance n’est pas fixée.',
     );
   }
+  let propagation = emptyPropagation();
   withAudit(db, userId, 'UPDATE', 'session', id, () => {
     run(
       db,
@@ -1077,9 +1296,12 @@ export function setSessionFixed(
       s.status,
       userId,
       fixed
-        ? 'Séance fixée par le responsable (créneau gelé)'
+        ? 'Séance fixée par le responsable (créneau gelé, répétée chaque semaine)'
         : 'Séance libérée (créneau modifiable)',
     );
+    propagation = fixed
+      ? propagateFixed(db, userId, s)
+      : releaseFixedReplicas(db, userId, s);
   });
-  return editOk(id);
+  return { ok: true, data: { sessionId: id, propagation } };
 }

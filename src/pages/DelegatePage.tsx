@@ -11,14 +11,18 @@
  * Toute modification confirmée est publiée sur le portail (app mobile des profs).
  */
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Card, DatePicker, Empty, Select, Space, Spin, Table, Tag, Tooltip, Typography, message } from 'antd';
-import { LeftOutlined, PlusOutlined, RightOutlined } from '@ant-design/icons';
+import { Button, Card, DatePicker, Empty, Popconfirm, Select, Space, Spin, Table, Tag, Tooltip, Typography, message } from 'antd';
+import { DeleteOutlined, LeftOutlined, PlusOutlined, RightOutlined } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
 import { api, errorMessage, hasApi } from '../api/client';
 import { AddSessionModal } from '../components/AddSessionModal';
 import { minToHHMM } from '../components/SessionDrawer';
 import { SlotPickerModal, type SlotMode } from '../components/SlotPickerModal';
-import { applySessionSlot } from '../components/session-slot-actions';
+import {
+  applySessionSlot,
+  removeSession,
+  toggleSessionFixed,
+} from '../components/session-slot-actions';
 import type { FreeRoomsGrid, MasterRow, ProfessorRow, SessionRow } from '../../shared/types';
 
 const { Title, Text } = Typography;
@@ -197,13 +201,30 @@ export function DelegatePage(): React.JSX.Element {
                           type="text"
                           title={s.is_fixed === 1 ? 'Libérer le créneau' : 'Fixer le créneau'}
                           onClick={async () => {
-                            const res = await api().sessions.setFixed(s.id, s.is_fixed !== 1);
-                            if (res.ok) setReload((k) => k + 1);
-                            else message.error(res.error);
+                            if (await toggleSessionFixed(s)) setReload((k) => k + 1);
                           }}
                         >
                           {s.is_fixed === 1 ? '🔒' : '🔓'}
                         </Button>
+                        {s.is_fixed !== 1 && s.status !== 'REALISEE' && (
+                          <Popconfirm
+                            title="Supprimer la séance ?"
+                            okText="Supprimer"
+                            cancelText="Annuler"
+                            okButtonProps={{ danger: true }}
+                            onConfirm={async () => {
+                              if (await removeSession(s.id)) setReload((k) => k + 1);
+                            }}
+                          >
+                            <Button
+                              size="small"
+                              type="text"
+                              danger
+                              icon={<DeleteOutlined />}
+                              title="Supprimer la séance"
+                            />
+                          </Popconfirm>
+                        )}
                       </Space>
                     ),
                   },
