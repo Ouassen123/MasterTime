@@ -18,8 +18,10 @@ import { api, errorMessage, hasApi } from '../api/client';
 import { AddSessionModal } from '../components/AddSessionModal';
 import { minToHHMM } from '../components/SessionDrawer';
 import { SlotPickerModal, type SlotMode } from '../components/SlotPickerModal';
+import { BulkDeleteBar } from '../components/BulkDeleteBar';
 import {
   applySessionSlot,
+  isDeletable,
   removeSession,
   toggleSessionFixed,
 } from '../components/session-slot-actions';
@@ -41,6 +43,7 @@ export function DelegatePage(): React.JSX.Element {
   const [grid, setGrid] = useState<FreeRoomsGrid | null>(null);
   const [loading, setLoading] = useState(false);
   const [reload, setReload] = useState(0);
+  const [selected, setSelected] = useState<number[]>([]);
   const [addOpen, setAddOpen] = useState(false);
   const [job, setJob] = useState<{ s: SessionRow; mode: SlotMode } | null>(null);
 
@@ -71,6 +74,8 @@ export function DelegatePage(): React.JSX.Element {
       .catch((e) => void message.error(errorMessage(e)))
       .finally(() => setLoading(false));
   }, [masterId, weekStr, reload, masters]);
+
+  useEffect(() => setSelected([]), [masterId, weekStr, reload]);
 
   const master = masters.find((m) => m.id === masterId);
   const masterOptions = useMemo(
@@ -147,11 +152,22 @@ export function DelegatePage(): React.JSX.Element {
             ) : sessions.length === 0 ? (
               <Empty description="Aucune séance cette semaine pour ce master" />
             ) : (
+              <>
+              <BulkDeleteBar
+                ids={selected}
+                onClear={() => setSelected([])}
+                onDone={() => setReload((k) => k + 1)}
+              />
               <Table
                 size="small"
                 pagination={false}
                 rowKey="id"
                 dataSource={sessions}
+                rowSelection={{
+                  selectedRowKeys: selected,
+                  onChange: (keys) => setSelected(keys as number[]),
+                  getCheckboxProps: (s: SessionRow) => ({ disabled: !isDeletable(s) }),
+                }}
                 onRow={(s: SessionRow) => ({
                   style: s.is_fixed === 1 ? { background: '#fdf3c0' } : undefined,
                 })}
@@ -230,6 +246,7 @@ export function DelegatePage(): React.JSX.Element {
                   },
                 ]}
               />
+              </>
             )}
           </Card>
 

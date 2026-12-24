@@ -31,8 +31,10 @@ import { api, errorMessage, hasApi } from '../api/client';
 import { AddSessionModal } from '../components/AddSessionModal';
 import { minToHHMM } from '../components/SessionDrawer';
 import { SlotPickerModal, type SlotMode } from '../components/SlotPickerModal';
+import { BulkDeleteBar } from '../components/BulkDeleteBar';
 import {
   applySessionSlot,
+  isDeletable,
   removeSession,
   toggleSessionFixed,
 } from '../components/session-slot-actions';
@@ -51,6 +53,8 @@ export function AgendaPage(): React.JSX.Element {
   const [weekRows, setWeekRows] = useState<SessionRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [reload, setReload] = useState(0);
+  const [selected, setSelected] = useState<number[]>([]);
+  useEffect(() => setSelected([]), [day, regime, masterId, reload]);
   const [addOpen, setAddOpen] = useState(false);
   const [job, setJob] = useState<{ s: SessionRow; mode: SlotMode } | null>(null);
 
@@ -161,11 +165,22 @@ export function AgendaPage(): React.JSX.Element {
         ) : sessions.length === 0 ? (
           <Empty description="Aucune séance ce jour" />
         ) : (
+          <>
+          <BulkDeleteBar
+            ids={selected}
+            onClear={() => setSelected([])}
+            onDone={() => setReload((k) => k + 1)}
+          />
           <Table
             size="small"
             pagination={false}
             rowKey="id"
             dataSource={sessions}
+            rowSelection={{
+              selectedRowKeys: selected,
+              onChange: (keys) => setSelected(keys as number[]),
+              getCheckboxProps: (s: SessionRow) => ({ disabled: !isDeletable(s) }),
+            }}
             onRow={(s: SessionRow) => ({
               style: s.is_fixed === 1 ? { background: '#fdf3c0' } : undefined,
             })}
@@ -252,6 +267,7 @@ export function AgendaPage(): React.JSX.Element {
               },
             ]}
           />
+          </>
         )}
       </Card>
 

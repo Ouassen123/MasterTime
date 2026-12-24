@@ -1,6 +1,6 @@
 {
   "name": "mastertime-tanger",
-  "version": "0.8.8",
+  "version": "0.8.9",
   "description": "MasterTime Tanger — gestion des emplois du temps des Masters (Electron + SQLite)",
   "author": "FSJP Tanger",
   "private": true,

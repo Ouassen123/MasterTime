@@ -12,6 +12,7 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import {
   Button,
   Card,
+  Checkbox,
   DatePicker,
   Empty,
   Popconfirm,
@@ -33,8 +34,10 @@ import dayjs, { type Dayjs } from 'dayjs';
 import { api, errorMessage, hasApi } from '../api/client';
 import { AddSessionModal } from '../components/AddSessionModal';
 import { SlotPickerModal, type SlotMode } from '../components/SlotPickerModal';
+import { BulkDeleteBar } from '../components/BulkDeleteBar';
 import {
   applySessionSlot,
+  isDeletable,
   removeSession,
   toggleSessionFixed,
 } from '../components/session-slot-actions';
@@ -93,6 +96,7 @@ export function EdtArabePage(): React.JSX.Element {
   const [rooms, setRooms] = useState<Room[]>([]);
   /** Incrémenté après chaque mutation → rechargement des feuilles. */
   const [reloadKey, setReloadKey] = useState(0);
+  const [selected, setSelected] = useState<number[]>([]);
   /** Séance ouverte dans le drawer (clic sur une ligne du tableau). */
   const [drawerSessionId, setDrawerSessionId] = useState<number | null>(null);
   /** Modal « ajouter une séance » ; `addMasterId` = feuille pré-sélectionnée. */
@@ -174,6 +178,8 @@ export function EdtArabePage(): React.JSX.Element {
       .finally(() => setLoading(false));
   }, [weekStart, weeksCount, masterId, professorId, reloadKey]);
 
+  useEffect(() => setSelected([]), [weekStart, weeksCount, masterId, professorId, semesterId, regime]);
+
   // Masters proposés dans le filtre : ceux du semestre choisi.
   const semesterMasters = useMemo(
     () =>
@@ -207,6 +213,11 @@ export function EdtArabePage(): React.JSX.Element {
     }
     return out.sort((a, b) => a.master.name.localeCompare(b.master.name, 'ar'));
   }, [sessions, semesterMasters]);
+
+  const allDeletable = useMemo(
+    () => sheets.flatMap((sh) => sh.rows.filter(isDeletable).map((s) => s.id)),
+    [sheets],
+  );
 
   /** Gèle / libère une séance (migration 0014) puis recharge. */
   const toggleFixed = async (s: SessionRow): Promise<void> => {
@@ -334,6 +345,24 @@ export function EdtArabePage(): React.JSX.Element {
         </Space>
       </Card>
 
+      {!loading && sheets.length > 0 && (
+        <Space style={{ marginBottom: 8 }} wrap>
+          <Checkbox
+            checked={allDeletable.length > 0 && allDeletable.every((id) => selected.includes(id))}
+            indeterminate={selected.length > 0 && !allDeletable.every((id) => selected.includes(id))}
+            onChange={(e) => setSelected(e.target.checked ? allDeletable : [])}
+          >
+            تحديد الكل (Tout sélectionner)
+          </Checkbox>
+          <BulkDeleteBar
+            rtl
+            ids={selected}
+            onClear={() => setSelected([])}
+            onDone={() => setReloadKey((k) => k + 1)}
+          />
+        </Space>
+      )}
+
       {loading ? (
         <Spin />
       ) : sheets.length === 0 ? (
@@ -406,6 +435,16 @@ export function EdtArabePage(): React.JSX.Element {
               >
                 <thead>
                   <tr>
+                    <th style={{ ...th, width: 32 }}>
+                      <Checkbox
+                        checked={rows.filter(isDeletable).length > 0 && rows.filter(isDeletable).every((s) => selected.includes(s.id))}
+                        disabled={rows.filter(isDeletable).length === 0}
+                        onChange={(e) => {
+                          const ids = rows.filter(isDeletable).map((s) => s.id);
+                          setSelected((cur) => e.target.checked ? [...new Set([...cur, ...ids])] : cur.filter((id) => !ids.includes(id)));
+                        }}
+                      />
+                    </th>
                     <th style={th}>الوحدة</th>
                     <th style={th}>الأستاذ</th>
                     <th style={th}>اليوم</th>
@@ -423,7 +462,7 @@ export function EdtArabePage(): React.JSX.Element {
                           mondayOf(dayjs(s.date)).format('YYYY-MM-DD')) && (
                         <tr>
                           <td
-                            colSpan={6}
+                            colSpan={7}
                             style={{
                               ...td,
                               background: '#f1f5f9',
@@ -443,6 +482,13 @@ export function EdtArabePage(): React.JSX.Element {
                       title="Cliquer pour modifier"
                       onClick={() => setDrawerSessionId(s.id)}
                     >
+                      <td style={{ ...td, textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>
+                        <Checkbox
+                          checked={selected.includes(s.id)}
+                          disabled={!isDeletable(s)}
+                          onChange={(e) => setSelected((cur) => e.target.checked ? [...cur, s.id] : cur.filter((id) => id !== s.id))}
+                        />
+                      </td>
                       <td
                         style={{
                           ...td,

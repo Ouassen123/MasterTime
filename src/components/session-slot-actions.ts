@@ -98,3 +98,32 @@ export async function removeSession(id: number): Promise<boolean> {
   const res = await api().sessions.remove(id);
   return report(res, 'Séance supprimée');
 }
+
+/** Une séance peut être supprimée tant qu'elle n'est ni fixée ni réalisée. */
+export function isDeletable(s: { is_fixed: number; status: string }): boolean {
+  return s.is_fixed !== 1 && s.status !== 'REALISEE';
+}
+
+/**
+ * Suppression en lot (sélection multiple) : séquentielle — chaque suppression
+ * est gardée et publiée individuellement ; une séance refusée n'arrête pas les
+ * suivantes. Retourne les compteurs et affiche un bilan.
+ */
+export async function removeSessions(
+  ids: number[],
+): Promise<{ done: number; failed: number }> {
+  let done = 0;
+  let failed = 0;
+  let lastError = '';
+  for (const id of ids) {
+    const res = await api().sessions.remove(id);
+    if (res.ok) done++;
+    else {
+      failed++;
+      lastError = errorMessage(res);
+    }
+  }
+  if (failed === 0) void message.success(`${done} séance(s) supprimée(s).`);
+  else void message.warning(`${done} supprimée(s), ${failed} refusée(s) — ${lastError}`);
+  return { done, failed };
+}
