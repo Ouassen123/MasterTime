@@ -1,7 +1,9 @@
 /**
  * AddSessionModal — ajout assisté d'une séance depuis l'EDT arabe :
- * l'utilisateur choisit le module du master (+ prof + durée), puis le
- * JOUR et l'HEURE — l'app montre les salles et amphis libres pour ce
+ * l'utilisateur choisit le master (affiché « Master 1 / Master 2 » + nom,
+ * pas le code), le professeur (le module est FACULTATIF : déduit du
+ * professeur, ou à choisir s'il en a plusieurs / aucun dans ce master),
+ * la durée, puis le JOUR et l'HEURE — l'app montre les salles et amphis libres pour ce
  * créneau exact, ou « non disponible » si le créneau est bloqué
  * (salle occupée, séance licence/master `external_occupancy`, prof,
  * groupes, jour fermé).
@@ -9,7 +11,7 @@
  * À la confirmation : `sessions:create` applique la garde BR-10 en local
  * et rejoue la création sur le portail cloud (champ `portal` du résultat).
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Button,
@@ -60,6 +62,12 @@ function weekdayOf(iso: string): number {
   return (new Date(`${iso}T00:00:00`).getDay() + 6) % 7;
 }
 
+/** « Master 1 — Nom » (1re année) / « Master 2 — Nom » (2e année) : plus lisible que le code M-xx. */
+export function masterLabel(m: Pick<MasterRow, 'name' | 'level' | 'temps_amenage'>): string {
+  const lvl = m.level === 'M1' ? 'Master 1' : m.level === 'M2' ? 'Master 2' : 'Master';
+  return `${lvl} — ${m.name}${m.temps_amenage ? ' (temps aménagé)' : ''}`;
+}
+
 /** Libellé « N salle(s) · M amphi(s) » — séparés, jamais mélangés. */
 export function roomCountsLabel(rooms: FreeRoomRef[]): string {
   const amphis = rooms.filter(isAmphi).length;
@@ -100,6 +108,9 @@ export function AddSessionModal(props: {
 
   const [modules, setModules] = useState<MasterModuleRow[]>([]);
   const [mmId, setMmId] = useState<number | undefined>(undefined);
+  /** true = module choisi à la main (sinon déduit du professeur). */
+  const [moduleManual, setModuleManual] = useState(false);
+  const reqRef = useRef(0);
   const [professorId, setProfessorId] = useState<number | undefined>(undefined);
   const [duration, setDuration] = useState<number>(120);
   const [loading, setLoading] = useState(false);
@@ -133,9 +144,10 @@ export function AddSessionModal(props: {
     if (effMasterId == null) return;
     setModules([]);
     setMmId(undefined);
+    setModuleManual(false);
     setProfessorId(undefined);
     setDuration(120);
-    setDay(null);
+    setDay(defaultDay ?? null);
     resetPick();
     setLoading(true);
     void api()
@@ -148,60 +160,53 @@ export function AddSessionModal(props: {
       .finally(() => setLoading(false));
   }, [effMasterId]);
 
-  // Changement de module → prof + durée par défaut du master-module.
+  // Professeur choisi, module non choisi à la main → module déduit : les
+  // modules du master enseignés par ce professeur (le premier par défaut).
+  const profModules = useMemo(
+    () => modules.filter((m) => m.professor_id === professorId),
+    [modules, professorId],
+  );
   useEffect(() => {
-    if (mm) {
-      const dur = mm.session_duration_min || 120;
-      setProfessorId(mm.professor_id);
-      setDuration(dur);
-      if (day) {
-        setDayResult(null);
-        setPickedItem(null);
-        setRoomId(undefined);
-        setChecking(true);
-        void api()
-          .timetable.slotCheck({
-            date: day,
-            duration_min: dur,
-            master_module_id: mm.id,
-            professor_id: mm.professor_id,
-          })
-          .then((r) => {
-            if (r.ok) setDayResult(r.data);
-            else void message.error(errorMessage(r));
-          })
-          .catch((e) => void message.error(errorMessage(e)))
-          .finally(() => setChecking(false));
-        return;
-      }
+    if (moduleManual) return;
+    if (professorId == null) return;
+    if (profModules.length === 0) {
+      setMmId(undefined);
+      return;
     }
-    resetPick();
+    if (!profModules.some((m) => m.id === mmId)) setMmId(profModules[0].id);
+  }, [professorId, profModules, moduleManual, mmId]);
+
+  // Durée par défaut du master-module quand il change.
+  useEffect(() => {
+    if (mm) setDuration(mm.session_duration_min || 120);
   }, [mm]);
 
-  // Contrôle du jour choisi : tous les créneaux candidats + salles libres.
-  const checkDay = useCallback(
-    (date: string, prof = professorId, dur = duration) => {
-      if (mmId == null) return;
-      setChecking(true);
-      setDayResult(null);
-      setPickedItem(null);
-      setRoomId(undefined);
-      void api()
-        .timetable.slotCheck({
-          date,
-          duration_min: dur,
-          master_module_id: mmId,
-          professor_id: prof ?? null,
-        })
-        .then((r) => {
-          if (r.ok) setDayResult(r.data);
-          else void message.error(errorMessage(r));
-        })
-        .catch((e) => void message.error(errorMessage(e)))
-        .finally(() => setChecking(false));
-    },
-    [mmId, professorId, duration],
-  );
+  // Contrôle du jour choisi : tous les créneaux candidats + salles libres
+  // (relancé dès que le module, le professeur, la durée ou le jour changent).
+  useEffect(() => {
+    setDayResult(null);
+    setPickedItem(null);
+    setRoomId(undefined);
+    if (mmId == null || !day) return;
+    const req = ++reqRef.current;
+    setChecking(true);
+    void api()
+      .timetable.slotCheck({
+        date: day,
+        duration_min: duration,
+        master_module_id: mmId,
+        professor_id: professorId ?? null,
+      })
+      .then((r) => {
+        if (req !== reqRef.current) return;
+        if (r.ok) setDayResult(r.data);
+        else void message.error(errorMessage(r));
+      })
+      .catch((e) => void message.error(errorMessage(e)))
+      .finally(() => {
+        if (req === reqRef.current) setChecking(false);
+      });
+  }, [mmId, professorId, duration, day]);
 
   const create = useCallback(() => {
     if (mmId == null || !day || !pickedItem || roomId == null) return;
@@ -324,52 +329,58 @@ export function AddSessionModal(props: {
                   onChange={(v) => setInnerMasterId(v ?? null)}
                   options={(masters ?? []).map((m) => ({
                     value: m.id,
-                    label: `${m.code} — ${m.name}${m.temps_amenage ? ' (temps aménagé)' : ''}`,
+                    label: masterLabel(m),
                   }))}
                 />
               </>
             )}
-            <Text strong>Module</Text>
+            <Text strong>Professeur</Text>
             <Select
-              style={{ minWidth: 300 }}
+              style={{ minWidth: 240 }}
               popupMatchSelectWidth={false}
               showSearch
               optionFilterProp="label"
-              placeholder="Module du master"
-              value={mmId}
-              onChange={setMmId}
-              options={modules.map((m) => ({
-                value: m.id,
-                label: `${m.module_code} — ${m.module_name}`,
-              }))}
-            />
-            <Text strong>Professeur</Text>
-            <Select
-              style={{ minWidth: 220 }}
-              showSearch
-              optionFilterProp="label"
+              placeholder="Choisir le professeur"
               value={professorId}
               onChange={(v) => {
                 setProfessorId(v);
-                if (day) checkDay(day, v);
+                if (!moduleManual && v == null) setMmId(undefined);
               }}
               options={professors.map((p) => ({
                 value: p.id,
                 label: p.full_name,
               }))}
             />
+            <Text strong>Module <Text type="secondary">(facultatif)</Text></Text>
+            <Select
+              style={{ minWidth: 300 }}
+              popupMatchSelectWidth={false}
+              showSearch
+              allowClear
+              optionFilterProp="label"
+              placeholder="Déduit du professeur"
+              value={mmId}
+              onChange={(v) => {
+                if (v == null) {
+                  setModuleManual(false);
+                  setMmId(undefined);
+                  return;
+                }
+                setModuleManual(true);
+                setMmId(v);
+                const picked = modules.find((m) => m.id === v);
+                if (picked && professorId == null) setProfessorId(picked.professor_id);
+              }}
+              options={modules.map((m) => ({
+                value: m.id,
+                label: `${m.module_code} — ${m.module_name}`,
+              }))}
+            />
             <Text strong>Durée</Text>
             <Select
               style={{ width: 90 }}
               value={duration}
-              onChange={(v) => {
-                setDuration(v);
-                if (day) {
-                  checkDay(day, professorId, v);
-                } else {
-                  resetPick();
-                }
-              }}
+              onChange={setDuration}
               options={DURATIONS.map((d) => ({
                 value: d,
                 label: `${d} min`,
@@ -384,10 +395,7 @@ export function AddSessionModal(props: {
               placeholder="Choisir le jour"
               value={day}
               disabled={mmId == null}
-              onChange={(v) => {
-                setDay(v);
-                checkDay(v);
-              }}
+              onChange={setDay}
               options={dayOptions}
             />
             <Text strong>Heure</Text>
@@ -426,6 +434,24 @@ export function AddSessionModal(props: {
               }))}
             />
           </Space>
+
+          {professorId != null && !moduleManual && effMasterId != null && !loading && profModules.length === 0 && (
+            <Alert
+              type="info"
+              showIcon
+              message="Ce professeur n’enseigne aucun module de ce master"
+              description="Choisissez le module concerné pour continuer."
+            />
+          )}
+
+          {!moduleManual && profModules.length > 1 && (
+            <Alert
+              type="info"
+              showIcon
+              message={`Ce professeur a ${profModules.length} modules dans ce master`}
+              description={`Module utilisé : ${mm?.module_name ?? '—'}. Changez-le dans « Module » si besoin.`}
+            />
+          )}
 
           {dayResult?.closed != null && (
             <Alert

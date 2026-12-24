@@ -32,7 +32,7 @@ import {
 } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
 import { api, errorMessage, hasApi } from '../api/client';
-import { AddSessionModal } from '../components/AddSessionModal';
+import { AddSessionModal, masterLabel } from '../components/AddSessionModal';
 import { SlotPickerModal, type SlotMode } from '../components/SlotPickerModal';
 import { BulkDeleteBar } from '../components/BulkDeleteBar';
 import {
@@ -300,7 +300,7 @@ export function EdtArabePage(): React.JSX.Element {
             onChange={setMasterId}
             options={semesterMasters.map((m) => ({
               value: m.id,
-              label: `${m.code} — ${m.name}${m.temps_amenage ? ' (temps aménagé)' : ''}`,
+              label: masterLabel(m),
             }))}
           />
           <Button

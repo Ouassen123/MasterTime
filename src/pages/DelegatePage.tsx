@@ -15,7 +15,7 @@ import { Button, Card, DatePicker, Empty, Popconfirm, Select, Space, Spin, Table
 import { DeleteOutlined, LeftOutlined, PlusOutlined, RightOutlined } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
 import { api, errorMessage, hasApi } from '../api/client';
-import { AddSessionModal } from '../components/AddSessionModal';
+import { AddSessionModal, masterLabel } from '../components/AddSessionModal';
 import { minToHHMM } from '../components/SessionDrawer';
 import { SlotPickerModal, type SlotMode } from '../components/SlotPickerModal';
 import { BulkDeleteBar } from '../components/BulkDeleteBar';
@@ -85,7 +85,7 @@ export function DelegatePage(): React.JSX.Element {
         .sort((a, b) => a.name.localeCompare(b.name, 'ar'))
         .map((m) => ({
           value: m.id,
-          label: `${m.name}${m.level ? ` — ${m.level}` : ''}${m.temps_amenage ? ' (temps aménagé)' : ''}`,
+          label: masterLabel(m),
         })),
     [masters, regime],
   );
