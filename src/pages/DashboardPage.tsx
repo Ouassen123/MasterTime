@@ -22,6 +22,7 @@ import {
   WarningOutlined,
 } from '@ant-design/icons';
 import { api, errorMessage, hasApi } from '../api/client';
+import { TodaySessionsCard } from '../components/TodaySessionsCard';
 import type {
   AppContext,
   AppInfo,
@@ -216,6 +217,9 @@ export function DashboardPage(): React.JSX.Element {
           </Space>
         )}
       </Card>
+
+      {/* Séances du jour — en cours d'abord, puis à venir */}
+      <TodaySessionsCard />
 
       {status && !status.ok && (
         <Alert
